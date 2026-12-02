@@ -166,6 +166,9 @@ class DateTime(BuiltinType):
 class Time(BuiltinType):
     _default_qname = xsd_ns("time")
     accepted_types = [datetime.time, str]
+    _end_of_day_pattern = re.compile(
+        r"24:00:00(?:\.0+)?(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?"
+    )
 
     @check_no_collection
     def xmlvalue(self, value):
@@ -176,6 +179,9 @@ class Time(BuiltinType):
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
+        if value.startswith("24:00:00") and self._end_of_day_pattern.fullmatch(value):
+            # Python's datetime.time represents midnight with hour 0.
+            value = "00" + value[2:]
         return isodate.parse_time(value)
 
 
