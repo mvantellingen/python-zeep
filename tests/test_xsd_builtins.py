@@ -342,6 +342,8 @@ class TestgMonthDay:
 class TestgMonth:
     def test_xmlvalue(self):
         instance = builtins.gMonth()
+        assert instance.xmlvalue((1, None)) == "--01"
+        assert instance.xmlvalue((9, datetime.timezone.utc)) == "--09Z"
         assert instance.xmlvalue((12, None)) == "--12"
 
     def test_pythonvalue(self):
