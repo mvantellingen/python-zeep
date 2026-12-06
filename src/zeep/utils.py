@@ -62,13 +62,9 @@ def get_version():
     return __version__
 
 
-def get_base_class(objects):
-    """Return the best base class for multiple objects.
-
-    Implementation is quick and dirty, might be done better.. ;-)
-
-    """
-    bases = [inspect.getmro(obj.__class__)[::-1] for obj in objects]
+def get_base_class(objects, *, key=type):
+    """Return the common base of the classes selected by key."""
+    bases = [inspect.getmro(key(obj))[::-1] for obj in objects]
     num_objects = len(objects)
     max_mro = max(len(mro) for mro in bases)
 
