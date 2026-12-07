@@ -1,3 +1,5 @@
+import gc
+
 import pytest
 from lxml import etree
 from pretend import stub
@@ -6,6 +8,14 @@ from pytest_httpx import HTTPXMock
 from zeep import exceptions
 from zeep.cache import InMemoryCache
 from zeep.transports import AsyncTransport
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+def test_missing_async_extra(monkeypatch):
+    monkeypatch.setattr("zeep.transports.httpx", None)
+    with pytest.raises(RuntimeError, match="install zeep with the async extras"):
+        AsyncTransport()
+    gc.collect()
 
 
 @pytest.mark.requests

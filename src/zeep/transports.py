@@ -188,13 +188,13 @@ class AsyncTransport(Transport):
         verify_ssl=True,
         proxy=None,
     ):
+        self._close_session = False
         if httpx is None or HTTPX_PROXY_KWARG_NAME is None:
             raise RuntimeError(
                 "To use AsyncTransport, install zeep with the async extras, "
                 "e.g., `pip install zeep[async]`"
             )
 
-        self._close_session = False
         self.cache = cache
         proxy_kwargs = {HTTPX_PROXY_KWARG_NAME: proxy}
         self.wsdl_client = wsdl_client or httpx.Client(
