@@ -1,4 +1,4 @@
-5.0.0 (unreleased)
+5.0.0 (2026-12-11)
 ------------------
 Security
  - Fix XML Signature Wrapping in WS-Security signature verification
