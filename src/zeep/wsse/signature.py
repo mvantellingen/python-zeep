@@ -53,6 +53,7 @@ class MemorySignature:
         password=None,
         signature_method=None,
         digest_method=None,
+        required_signed=None,
     ):
         check_xmlsec_import()
 
@@ -61,6 +62,7 @@ class MemorySignature:
         self.password = password
         self.digest_method = digest_method
         self.signature_method = signature_method
+        self.required_signed = required_signed
 
     def apply(self, envelope, headers):
         key = _make_sign_key(self.key_data, self.cert_data, self.password)
@@ -71,7 +73,7 @@ class MemorySignature:
 
     def verify(self, envelope):
         key = _make_verify_key(self.cert_data)
-        _verify_envelope_with_key(envelope, key)
+        _verify_envelope_with_key(envelope, key, self.required_signed)
         return envelope
 
 
@@ -85,6 +87,7 @@ class Signature(MemorySignature):
         password=None,
         signature_method=None,
         digest_method=None,
+        required_signed=None,
     ):
         super().__init__(
             _read_file(key_file),
@@ -92,6 +95,7 @@ class Signature(MemorySignature):
             password,
             signature_method,
             digest_method,
+            required_signed,
         )
 
 
@@ -290,20 +294,27 @@ def _sign_envelope_with_key_binary(envelope, key, signature_method, digest_metho
     x509_data.getparent().remove(x509_data)
 
 
-def verify_envelope(envelope, certfile):
+def verify_envelope(envelope, certfile, required_signed=None):
     """Verify WS-Security signature on given SOAP envelope with given cert.
 
     Expects a document like that found in the sample XML in the ``sign()``
     docstring.
 
+    The SOAP Body must always be covered by the signature. ``required_signed``
+    is an optional iterable of additional element names (``lxml.etree.QName``
+    objects or ``"{namespace}localname"`` strings), e.g.
+    ``[QName(ns.WSU, "Timestamp")]``. Each of these elements must be present
+    in the envelope and every occurrence must be directly referenced by the
+    signature.
+
     Raise SignatureVerificationFailed on failure, silent on success.
 
     """
     key = _make_verify_key(_read_file(certfile))
-    return _verify_envelope_with_key(envelope, key)
+    return _verify_envelope_with_key(envelope, key, required_signed)
 
 
-def _verify_envelope_with_key(envelope, key):
+def _verify_envelope_with_key(envelope, key, required_signed=None):
     soap_env = detect_soap_env(envelope)
 
     header = envelope.find(QName(soap_env, "Header"))
@@ -311,19 +322,45 @@ def _verify_envelope_with_key(envelope, key):
         raise SignatureVerificationFailed()
 
     security = header.find(QName(ns.WSSE, "Security"))
+    if security is None:
+        raise SignatureVerificationFailed()
+
     signature = security.find(QName(ns.DS, "Signature"))
+    if signature is None:
+        raise SignatureVerificationFailed()
 
     ctx = xmlsec.SignatureContext()
 
     # Find each signed element and register its ID with the signing context.
+    # Remember the resolved nodes so we can check *which* elements were signed
+    # once the cryptographic check below has passed.
+    signed_nodes = []
     refs = signature.xpath("ds:SignedInfo/ds:Reference", namespaces={"ds": ns.DS})
+    if not refs:
+        raise SignatureVerificationFailed()
     for ref in refs:
-        # Get the reference URI and cut off the initial '#'
-        referenced_id = ref.get("URI")[1:]
+        # Get the reference URI and cut off the initial '#'. Only same-document
+        # references (URI="#id") are supported.
+        uri = ref.get("URI")
+        if not uri or not uri.startswith("#"):
+            raise SignatureVerificationFailed()
+        referenced_id = uri[1:]
+        # Pass the id as an XPath variable rather than interpolating it, so a
+        # crafted URI cannot alter the query.
         referenced = envelope.xpath(
-            "//*[@wsu:Id='%s']" % referenced_id, namespaces={"wsu": ns.WSU}
-        )[0]
-        ctx.register_id(referenced, "Id", ns.WSU)
+            "//*[@wsu:Id=$id]", id=referenced_id, namespaces={"wsu": ns.WSU}
+        )
+        # Exactly one element must carry this id: zero means a dangling
+        # reference, more than one means an ambiguous (duplicated) id.
+        if len(referenced) != 1:
+            raise SignatureVerificationFailed()
+        try:
+            # xmlsec refuses ids that clash with an existing ID (e.g. an
+            # xml:id with the same value elsewhere in the document).
+            ctx.register_id(referenced[0], "Id", ns.WSU)
+        except xmlsec.Error:
+            raise SignatureVerificationFailed()
+        signed_nodes.append(referenced[0])
 
     ctx.key = key
 
@@ -333,6 +370,30 @@ def _verify_envelope_with_key(envelope, key):
         # Sadly xmlsec gives us no details about the reason for the failure, so
         # we have nothing to pass on except that verification failed.
         raise SignatureVerificationFailed()
+
+    # ctx.verify() only proves that the referenced elements are intact. It does
+    # NOT prove that the elements the application will actually process are the
+    # ones that were signed. Without the checks below an attacker can move a
+    # signed element out of the way - keeping its wsu:Id so the Reference still
+    # resolves - and drop an unsigned element in its place (XML Signature
+    # Wrapping). So check, by element identity, that the elements that matter
+    # are among the signed ones.
+    def is_signed(node):
+        return any(node is signed for signed in signed_nodes)
+
+    # There must be exactly one Body, and it must be signed. With several
+    # Bodies, different consumers could disagree about which one is "the" Body.
+    bodies = envelope.findall(QName(soap_env, "Body"))
+    if len(bodies) != 1 or not is_signed(bodies[0]):
+        raise SignatureVerificationFailed()
+
+    # Every additionally required element must be present, and every
+    # occurrence of it must be signed, so an unsigned copy cannot be slipped in
+    # next to (or in place of) the signed one.
+    for name in required_signed or ():
+        occurrences = list(envelope.iter(QName(name).text))
+        if not occurrences or not all(is_signed(node) for node in occurrences):
+            raise SignatureVerificationFailed()
 
 
 def _sign_node(ctx, signature, target, digest_method=None):

@@ -49,6 +49,29 @@ Example usage B::
     ...     'http://www.webservicex.net/ConvertSpeed.asmx?WSDL',
     ...     transport=transport)
     
+Verifying signatures
+~~~~~~~~~~~~~~~~~~~~
+
+When the server signs its responses, the same plugin verifies them. The
+signature must cover the SOAP ``Body``; responses where the Body is not
+signed, or where signed elements have been moved around (XML Signature
+Wrapping), are rejected with ``zeep.exceptions.SignatureVerificationFailed``.
+
+Use ``required_signed`` to require additional elements to be signed. Each
+listed element must be present in the response, and every occurrence must be
+signed. For example, to also require a signed ``wsu:Timestamp``::
+
+    >>> from lxml.etree import QName
+    >>> from zeep import ns
+    >>> from zeep.wsse.signature import Signature
+    >>> signature = Signature(
+    ...     private_key_filename, public_key_filename,
+    ...     required_signed=[QName(ns.WSU, "Timestamp")])
+
+Elements can also be given as ``"{namespace}localname"`` strings. The
+standalone ``zeep.wsse.signature.verify_envelope()`` function accepts the same
+``required_signed`` argument.
+
 .. _xmlsec: https://pypi.python.org/pypi/xmlsec
 .. _README: https://github.com/mehcode/python-xmlsec
 

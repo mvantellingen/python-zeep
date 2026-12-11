@@ -1,3 +1,47 @@
+5.0.0 (unreleased)
+------------------
+Security
+ - Fix XML Signature Wrapping in WS-Security signature verification
+   (``zeep.wsse.signature.Signature``, ``MemorySignature``,
+   ``BinarySignature`` and ``verify_envelope()``). Verification only checked
+   that the signature was cryptographically valid for whatever elements it
+   referenced, not that those elements were the ones the application
+   processes. An attacker holding any message signed by the trusted party
+   could move the signed Body into another part of the envelope and insert
+   their own unsigned Body, which then passed verification. Reported by
+   Harmjan Treep.
+
+   Verification now rejects a message (``SignatureVerificationFailed``) when:
+
+   * the envelope does not contain exactly one SOAP ``Body``, or that Body is
+     not directly referenced by the signature;
+   * a ``wsu:Id`` referenced by the signature occurs more than once in the
+     document, or clashes with another ID such as ``xml:id``;
+   * a signature reference is missing or is not a same-document ``#id``
+     reference;
+   * the ``wsse:Security`` header or ``ds:Signature`` element is missing.
+     Previously this crashed with ``AttributeError``/``IndexError``.
+
+   The ``wsu:Id`` lookup no longer interpolates the id into the XPath query.
+
+Backwards incompatible changes
+ - Signed responses whose SOAP ``Body`` is not covered by the signature are
+   now rejected. Services that sign only headers (e.g. only the
+   ``wsu:Timestamp``) will fail verification. Correctly signed messages,
+   including those produced by zeep itself, are not affected.
+
+Features
+ - Add a ``required_signed`` argument to ``Signature``, ``MemorySignature``,
+   ``BinarySignature`` and ``verify_envelope()``. It takes element names
+   (``lxml.etree.QName`` or ``"{namespace}localname"``) that must be present
+   and signed in addition to the Body, e.g.
+   ``required_signed=[QName(ns.WSU, "Timestamp")]``. Every occurrence of a
+   listed element must be signed. By default only the Body is required.
+
+Other changes
+ - Add support for Python 3.15.
+ - Parse ``24:00:00`` as midnight in ``xsd:time`` values.
+
 4.3.3 (2026-06-18)
 ------------------
  - Wire up the ``forbid_external`` setting (previously defined but unused

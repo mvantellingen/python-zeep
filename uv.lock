@@ -1167,7 +1167,7 @@ wheels = [
 
 [[package]]
 name = "zeep"
-version = "4.3.3"
+version = "5.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "attrs" },
