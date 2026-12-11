@@ -29,6 +29,7 @@ Backwards incompatible changes
    now rejected. Services that sign only headers (e.g. only the
    ``wsu:Timestamp``) will fail verification. Correctly signed messages,
    including those produced by zeep itself, are not affected.
+ - Drop support for Python 3.10, which is end-of-life.
 
 Features
  - Add a ``required_signed`` argument to ``Signature``, ``MemorySignature``,
