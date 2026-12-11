@@ -38,7 +38,9 @@ jobs:
       if: matrix.platform == 'ubuntu-latest'
       run: |
         sudo apt-get update
-        sudo apt-get install libssl-dev libxmlsec1 libxmlsec1-dev libxmlsec1-openssl libxslt1-dev pkg-config
+        # libxmlsec1-dev pulls in the runtime libraries, whose package names
+        # differ between Ubuntu releases (libxmlsec1 vs libxmlsec1t64).
+        sudo apt-get install libssl-dev libxmlsec1-dev libxslt1-dev pkg-config
 
     - name: Install system dependencies
       if: matrix.platform == 'macos-latest'
