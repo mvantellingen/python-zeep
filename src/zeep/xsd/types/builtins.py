@@ -140,6 +140,11 @@ class Duration(BuiltinType):
             return isodate.parse_duration(value)
 
 
+_END_OF_DAY_PATTERN = re.compile(
+    r"24:00:00(?:\.0+)?(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?"
+)
+
+
 class DateTime(BuiltinType):
     _default_qname = xsd_ns("dateTime")
     accepted_types = [datetime.datetime, str]
@@ -160,15 +165,23 @@ class DateTime(BuiltinType):
             value += "T00:00:00"
         elif (len(value) == 19 or len(value) == 26) and value[10] == " ":
             value = "T".join(value.split(" "))
+        elif (
+            value.startswith("T24:", 10)
+            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value[:10])
+            and _END_OF_DAY_PATTERN.fullmatch(value, 11)
+        ):
+            # In xsd:dateTime, 24:00:00 is midnight on the following day.
+            midnight = isodate.parse_datetime(value[:11] + "00" + value[13:])
+            try:
+                return midnight + datetime.timedelta(days=1)
+            except OverflowError as exc:
+                raise ValueError("End of day exceeds datetime range") from exc
         return isodate.parse_datetime(value)
 
 
 class Time(BuiltinType):
     _default_qname = xsd_ns("time")
     accepted_types = [datetime.time, str]
-    _end_of_day_pattern = re.compile(
-        r"24:00:00(?:\.0+)?(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?"
-    )
 
     @check_no_collection
     def xmlvalue(self, value):
@@ -179,7 +192,7 @@ class Time(BuiltinType):
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
-        if value.startswith("24:00:00") and self._end_of_day_pattern.fullmatch(value):
+        if value.startswith("24:00:00") and _END_OF_DAY_PATTERN.fullmatch(value):
             # Python's datetime.time represents midnight with hour 0.
             value = "00" + value[2:]
         return isodate.parse_time(value)
