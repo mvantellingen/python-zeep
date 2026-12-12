@@ -65,10 +65,22 @@ class UnionType(AnySimpleType):
 
     def resolve(self):
         self.item_types = [item.resolve() for item in self.item_types]
-        base_class = get_base_class(self.item_types)
+        base_class = get_base_class(self.item_types, key=self._member_class)
         if issubclass(base_class, AnySimpleType) and base_class != AnySimpleType:
             self.item_class = base_class
         return self
+
+    @staticmethod
+    def _member_class(item):
+        if isinstance(item, UnionType):
+            # A restriction can wrap a resolved union before it has an item_class.
+            return item.item_class or get_base_class(
+                item.item_types, key=UnionType._member_class
+            )
+        # A list's converter depends on its item type and needs an instance.
+        if isinstance(item, ListType):
+            return AnySimpleType
+        return type(item)
 
     def signature(self, schema=None, standalone=True):
         return ""
