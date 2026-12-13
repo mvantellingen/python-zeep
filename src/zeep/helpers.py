@@ -22,7 +22,12 @@ def serialize_object(obj, target_cls=OrderedDict):
 
 
 def create_xml_soap_map(values):
-    """Create an http://xml.apache.org/xml-soap#Map value."""
+    """Create a SOAP ``Map`` from a mapping of keys to values.
+
+    The type uses the ``http://xml.apache.org/xml-soap`` namespace.
+    Each entry becomes an ``item`` with a string key and a value whose
+    XML Schema type is inferred by ``guess_xsd_type``.
+    """
     Map = xsd.ComplexType(
         xsd.Sequence(
             [xsd.Element("item", xsd.AnyType(), min_occurs=1, max_occurs="unbounded")]
