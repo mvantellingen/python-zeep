@@ -80,6 +80,12 @@ def test_open_from_file_object():
         assert service
 
 
+def test_client_repr():
+    client_obj = client.Client("tests/wsdl_files/soap.wsdl")
+    assert repr(client_obj).startswith("<Client(wsdl='")
+    assert repr(client_obj).endswith("tests/wsdl_files/soap.wsdl')>")
+
+
 def test_client_no_wsdl():
     with pytest.raises(ValueError):
         client.Client(None)
