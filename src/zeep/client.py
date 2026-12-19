@@ -82,6 +82,9 @@ class Client:
         self._default_port_name = port_name
         self._default_soapheaders = None
 
+        def __repr__(self):
+            return "<%s(wsdl=%r)>" % (self.__class__.__name__, self.wsdl.location)
+
     @property
     def namespaces(self):
         return self.wsdl.types.prefix_map
