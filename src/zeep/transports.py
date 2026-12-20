@@ -209,12 +209,9 @@ class AsyncTransport(Transport):
         )
         self.logger = logging.getLogger(__name__)
 
-        self.wsdl_client.headers = {
-            "User-Agent": "Zeep/%s (www.python-zeep.org)" % (get_version())
-        }
-        self.client.headers = {
-            "User-Agent": "Zeep/%s (www.python-zeep.org)" % (get_version())
-        }
+        user_agent = "Zeep/%s (www.python-zeep.org)" % get_version()
+        self.wsdl_client.headers["User-Agent"] = user_agent
+        self.client.headers["User-Agent"] = user_agent
 
     async def aclose(self):
         await self.client.aclose()
