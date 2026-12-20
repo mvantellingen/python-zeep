@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from lxml import etree
 from pretend import stub
@@ -73,3 +74,27 @@ async def test_http_error(httpx_mock: HTTPXMock):
         transport.load("http://tests.python-zeep.org/test.xml")
         assert exc.value.status_code == 500
         assert exc.value.message is None
+
+
+@pytest.mark.requests
+@pytest.mark.asyncio
+async def test_custom_client_headers(httpx_mock: HTTPXMock):
+    wsdl_url = "https://example.org/service.wsdl"
+    service_url = "https://example.org/service"
+    httpx_mock.add_response(url=wsdl_url, content=b"wsdl")
+    httpx_mock.add_response(url=service_url, content=b"response")
+
+    with httpx.Client(headers={"Authorization": "Bearer wsdl"}) as wsdl_client:
+        async with httpx.AsyncClient(
+            headers={"Authorization": "Bearer soap"}
+        ) as client:
+            transport = AsyncTransport(wsdl_client=wsdl_client, client=client)
+            transport.load(wsdl_url)
+            await transport.post(service_url, b"request", headers={"X-Request-ID": "1"})
+
+    wsdl, soap = httpx_mock.get_requests()
+    assert wsdl.headers["Authorization"] == "Bearer wsdl"
+    assert soap.headers["Authorization"] == "Bearer soap"
+    assert soap.headers["X-Request-ID"] == "1"
+    assert wsdl.headers["User-Agent"].startswith("Zeep/")
+    assert soap.headers["User-Agent"] == wsdl.headers["User-Agent"]
