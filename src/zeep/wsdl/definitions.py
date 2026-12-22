@@ -23,6 +23,7 @@ from collections import OrderedDict, namedtuple
 from lxml import etree
 
 from zeep.exceptions import IncompleteOperation
+from zeep.loader import absolute_location
 
 if typing.TYPE_CHECKING:
     from zeep.wsdl.wsdl import Definition
@@ -297,6 +298,12 @@ class Port:
         self.binding_options = self.binding.process_service_port(
             self._resolve_context["xmlelement"], force_https
         )
+        # Resolve a relative service address against the WSDL location so that
+        # e.g. <soap:address location="/services/"/> becomes an absolute URL.
+        if self.binding_options and self.binding_options.get("address"):
+            self.binding_options["address"] = absolute_location(
+                self.binding_options["address"], definitions.location
+            )
         self._resolve_context = None
         return True
 
