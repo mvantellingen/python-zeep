@@ -19,6 +19,7 @@ This module defines the definitions which occur within a WSDL document,
 import typing
 import warnings
 from collections import OrderedDict, namedtuple
+from urllib.parse import urlsplit
 
 from lxml import etree
 
@@ -300,9 +301,11 @@ class Port:
         )
         # Resolve a relative service address against the WSDL location so that
         # e.g. <soap:address location="/services/"/> becomes an absolute URL.
-        if self.binding_options and self.binding_options.get("address"):
+        # Addresses that carry a scheme (http+unix, net.tcp, ...) are left alone.
+        address = self.binding_options and self.binding_options.get("address")
+        if address and not urlsplit(address).scheme:
             self.binding_options["address"] = absolute_location(
-                self.binding_options["address"], definitions.location
+                address, definitions.location
             )
         self._resolve_context = None
         return True

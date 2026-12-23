@@ -1381,3 +1381,20 @@ def test_parse_relative_service_address(location, expected):
     )
     port = document.services.get("TestService").ports.get("TestPortType")
     assert port.binding_options["address"] == expected
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http+unix://%2Ftmp%2Fapp.sock/api",
+        "net.tcp://example.org:808/service",
+    ],
+)
+def test_parse_service_address_with_custom_scheme_local_wsdl(address):
+    # Addresses with a scheme outside the http(s) allowlist must not be
+    # treated as filesystem paths when the WSDL itself is a local file.
+    content = StringIO(_relative_address_wsdl(address))
+    transport = DummyTransport()
+    document = wsdl.Document(content, transport, base="/tmp/service.wsdl")
+    port = document.services.get("TestService").ports.get("TestPortType")
+    assert port.binding_options["address"] == address
