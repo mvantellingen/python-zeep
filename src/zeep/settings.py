@@ -66,20 +66,21 @@ class Settings:
 
     @contextmanager
     def __call__(self, **options):
-        current = {}
-        for key, value in options.items():
-            current[key] = getattr(self, key)
-            setattr(self._tls, key, value)
+        for key in options:
+            getattr(self, key)  # raise AttributeError before changing anything
+
+        overrides = self._tls.__dict__
+        previous = {key: overrides[key] for key in options if key in overrides}
+        overrides.update(options)
 
         try:
             yield
         finally:
-            for key, value in current.items():
-                default = getattr(self, key)
-                if value == default:
-                    delattr(self._tls, key)
+            for key in options:
+                if key in previous:
+                    overrides[key] = previous[key]
                 else:
-                    setattr(self._tls, key, value)
+                    overrides.pop(key, None)
 
     def __getattribute__(self, key):
         _tls = object.__getattribute__(self, "_tls")
