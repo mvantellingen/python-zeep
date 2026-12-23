@@ -1308,3 +1308,93 @@ def test_import_no_location():
     transport.bind("https://tests.python-zeep.org/a.xsd", node_a)
 
     wsdl.Document(wsdl_content, transport, "https://tests.python-zeep.org/content.wsdl")
+
+
+def _relative_address_wsdl(location):
+    return f"""
+    <?xml version="1.0"?>
+    <wsdl:definitions
+        xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+        xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+        xmlns:tns="http://tests.python-zeep.org/"
+        xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+        targetNamespace="http://tests.python-zeep.org/">
+      <wsdl:types>
+        <xsd:schema targetNamespace="http://tests.python-zeep.org/">
+          <xsd:element name="input" type="xsd:string"/>
+          <xsd:element name="output" type="xsd:string"/>
+        </xsd:schema>
+      </wsdl:types>
+      <wsdl:message name="dummyRequest">
+        <wsdl:part name="request" element="tns:input"/>
+      </wsdl:message>
+      <wsdl:message name="dummyResponse">
+        <wsdl:part name="response" element="tns:output"/>
+      </wsdl:message>
+      <wsdl:portType name="TestPortType">
+        <wsdl:operation name="TestOperation">
+          <wsdl:input message="tns:dummyRequest"/>
+          <wsdl:output message="tns:dummyResponse"/>
+        </wsdl:operation>
+      </wsdl:portType>
+      <wsdl:binding name="TestBinding" type="tns:TestPortType">
+        <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+        <wsdl:operation name="TestOperation">
+          <soap:operation soapAction="urn:dummyRequest"/>
+          <wsdl:input><soap:body use="literal"/></wsdl:input>
+          <wsdl:output><soap:body use="literal"/></wsdl:output>
+        </wsdl:operation>
+      </wsdl:binding>
+      <wsdl:service name="TestService">
+        <wsdl:port name="TestPortType" binding="tns:TestBinding">
+          <soap:address location="{location}"/>
+        </wsdl:port>
+      </wsdl:service>
+    </wsdl:definitions>
+    """.strip()
+
+
+@pytest.mark.parametrize(
+    "location,expected",
+    [
+        ("/services/", "https://example.org/services/"),
+        ("services/endpoint", "https://example.org/app/service/services/endpoint"),
+        (
+            "https://other.example.org/services/",
+            "https://other.example.org/services/",
+        ),
+        (
+            "http://other.example.org/services/",
+            "https://other.example.org/services/",
+        ),
+    ],
+)
+def test_parse_relative_service_address(location, expected):
+    # A relative soap:address location must be resolved against the WSDL
+    # location instead of being passed to requests as-is.
+    content = StringIO(_relative_address_wsdl(location))
+    transport = DummyTransport()
+    document = wsdl.Document(
+        content,
+        transport,
+        base="https://example.org/app/service/publish.wsdl",
+    )
+    port = document.services.get("TestService").ports.get("TestPortType")
+    assert port.binding_options["address"] == expected
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http+unix://%2Ftmp%2Fapp.sock/api",
+        "net.tcp://example.org:808/service",
+    ],
+)
+def test_parse_service_address_with_custom_scheme_local_wsdl(address):
+    # Addresses with a scheme outside the http(s) allowlist must not be
+    # treated as filesystem paths when the WSDL itself is a local file.
+    content = StringIO(_relative_address_wsdl(address))
+    transport = DummyTransport()
+    document = wsdl.Document(content, transport, base="/tmp/service.wsdl")
+    port = document.services.get("TestService").ports.get("TestPortType")
+    assert port.binding_options["address"] == address
