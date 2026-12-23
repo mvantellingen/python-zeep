@@ -106,6 +106,19 @@ class TestFloat:
         assert instance.xmlvalue(float(12.78e-2)) == "0.1278"
         assert instance.xmlvalue(float("1267.43233E12")) == "1267432330000000.0"
 
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (float("inf"), "INF"),
+            (float("-inf"), "-INF"),
+            (float("nan"), "NaN"),
+            ("NaN", "NaN"),
+            (D("Infinity"), "INF"),
+        ],
+    )
+    def test_xmlvalue_special(self, value, expected):
+        assert builtins.Float().xmlvalue(value) == expected
+
     def test_pythonvalue(self):
         instance = builtins.Float()
         assert instance.pythonvalue("10") == float("10")
@@ -125,6 +138,19 @@ class TestDouble:
         assert instance.xmlvalue(float(10)) == "10.0"
         assert instance.xmlvalue(float(3.9999)) == "3.9999"
         assert instance.xmlvalue(float(12.78e-2)) == "0.1278"
+
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (float("inf"), "INF"),
+            (float("-inf"), "-INF"),
+            (float("nan"), "NaN"),
+            ("NaN", "NaN"),
+            (D("Infinity"), "INF"),
+        ],
+    )
+    def test_xmlvalue_special(self, value, expected):
+        assert builtins.Double().xmlvalue(value) == expected
 
     def test_pythonvalue(self):
         instance = builtins.Double()

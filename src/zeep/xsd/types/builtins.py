@@ -95,12 +95,23 @@ class Decimal(BuiltinType):
         return _Decimal(value)
 
 
+# str() of a float or Decimal does not give the XML Schema literals
+_SPECIAL_FLOATS = {
+    "inf": "INF",
+    "infinity": "INF",
+    "-inf": "-INF",
+    "-infinity": "-INF",
+    "nan": "NaN",
+}
+
+
 class Float(BuiltinType):
     _default_qname = xsd_ns("float")
     accepted_types = [float, _Decimal, str]
 
     def xmlvalue(self, value):
-        return str(value).upper()
+        text = str(value)
+        return _SPECIAL_FLOATS.get(text.lower(), text.upper())
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
@@ -113,7 +124,8 @@ class Double(BuiltinType):
 
     @check_no_collection
     def xmlvalue(self, value):
-        return str(value)
+        text = str(value)
+        return _SPECIAL_FLOATS.get(text.lower(), text)
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
