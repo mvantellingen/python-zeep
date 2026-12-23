@@ -3,6 +3,7 @@ from lxml import etree
 
 from tests.utils import assert_nodes_equal, load_xml, render_node
 from zeep import xsd
+from zeep.exceptions import ValidationError
 from zeep.settings import Settings
 
 
@@ -548,3 +549,33 @@ def test_xml_sequence_recover_from_missing_element():
     assert result.item_2 is None
     assert result.item_3 == "text-3"
     assert result.item_4 == "text-4"
+
+
+def test_sequence_max_occurs_too_many_items():
+    schema = xsd.Schema(
+        load_xml(
+            """
+        <xsd:schema
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            targetNamespace="http://tests.python-zeep.org/"
+            elementFormDefault="qualified">
+          <xsd:element name="container">
+            <xsd:complexType>
+              <xsd:sequence maxOccurs="2">
+                <xsd:element name="item" type="xsd:string"/>
+              </xsd:sequence>
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:schema>
+    """
+        )
+    )
+    element = schema.get_element("{http://tests.python-zeep.org/}container")
+
+    value = element(_value_1=[{"item": "a"}, {"item": "b"}])
+    node = render_node(element, value)
+    assert [child.text for child in node[0]] == ["a", "b"]
+
+    value = element(_value_1=[{"item": "a"}, {"item": "b"}, {"item": "c"}])
+    with pytest.raises(ValidationError, match="Expected at most 2 items"):
+        render_node(element, value)
