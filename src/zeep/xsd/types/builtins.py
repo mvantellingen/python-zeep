@@ -194,7 +194,8 @@ class Date(BuiltinType):
     def xmlvalue(self, value):
         if isinstance(value, str):
             return value
-        return value.strftime("%Y-%m-%d")
+        # Use the date implementation even for datetime inputs to omit the time.
+        return datetime.date.isoformat(value)
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
