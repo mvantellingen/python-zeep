@@ -1,3 +1,5 @@
+import pytest
+
 from zeep.settings import Settings
 
 
@@ -27,3 +29,31 @@ def test_settings_set_context_with_exception():
         pass
     # Check that the original value returned
     assert settings.raw_response is False
+
+
+def test_settings_nested_context_with_same_value():
+    settings = Settings()
+
+    with settings(strict=False):
+        with settings(strict=False):
+            assert settings.strict is False
+        assert settings.strict is False
+    assert settings.strict is True
+
+
+def test_settings_assignment_after_context():
+    settings = Settings()
+
+    with settings(strict=False):
+        pass
+    settings.strict = False
+    assert settings.strict is False
+
+
+def test_settings_context_with_unknown_option():
+    settings = Settings()
+
+    with pytest.raises(AttributeError):
+        with settings(strict=False, unknown=True):
+            pass
+    assert settings.strict is True
