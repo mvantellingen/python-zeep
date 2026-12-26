@@ -39,7 +39,7 @@ def treat_whitespace(behaviour):
             if behaviour == "replace":
                 return func(self, re.sub(r"[\n\r\t]", " ", value))
             elif behaviour == "collapse":
-                return func(self, re.sub(r"[\n\r\t ]", " ", value).strip())
+                return func(self, re.sub(r"[\n\r\t ]+", " ", value).strip(" "))
             return func(self, value)
 
         return _wrapper
