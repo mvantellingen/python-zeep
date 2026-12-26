@@ -88,7 +88,11 @@ class Decimal(BuiltinType):
     def xmlvalue(self, value):
         if isinstance(value, _Decimal):
             return "{:f}".format(value)
-        return str(value)
+        text = str(value)
+        if isinstance(value, float) and "e" in text:
+            # Expand the shortest float spelling without introducing binary rounding digits.
+            return format(_Decimal(text), "f")
+        return text
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
