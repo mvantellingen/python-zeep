@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from lxml import etree
 from pretend import stub
@@ -58,7 +59,30 @@ async def test_post(httpx_mock: HTTPXMock):
 @pytest.mark.asyncio
 async def test_session_close(httpx_mock: HTTPXMock):
     transport = AsyncTransport()
-    return await transport.aclose()
+    await transport.aclose()
+    assert transport.client.is_closed
+    assert transport.wsdl_client.is_closed
+
+
+@pytest.mark.requests
+@pytest.mark.asyncio
+async def test_close_preserves_supplied_wsdl_client():
+    with httpx.Client() as wsdl_client:
+        transport = AsyncTransport(wsdl_client=wsdl_client)
+        await transport.aclose()
+        assert not wsdl_client.is_closed
+
+
+@pytest.mark.requests
+@pytest.mark.asyncio
+async def test_close_wsdl_client_on_async_close_error():
+    async def fail_close():
+        raise RuntimeError("close failed")
+
+    transport = AsyncTransport(client=stub(aclose=fail_close, headers={}))
+    with pytest.raises(RuntimeError, match="close failed"):
+        await transport.aclose()
+    assert transport.wsdl_client.is_closed
 
 
 @pytest.mark.requests
