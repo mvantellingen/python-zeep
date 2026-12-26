@@ -77,6 +77,21 @@ class TestBoolean:
 
 
 class TestDecimal:
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (1e-7, "0.0000001"),
+            (-1.23456789e-5, "-0.0000123456789"),
+            (1e20, "100000000000000000000"),
+            (0.1, "0.1"),
+        ],
+    )
+    def test_xmlvalue_float(self, value, expected):
+        instance = builtins.Decimal()
+        text = instance.xmlvalue(value)
+        assert text == expected
+        assert instance.pythonvalue(text) == D(str(value))
+
     def test_xmlvalue(self):
         instance = builtins.Decimal()
         assert instance.xmlvalue(D("10.00")) == "10.00"
