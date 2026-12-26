@@ -457,3 +457,84 @@ def test_deserialize_x():
     )
     result = operation.output.deserialize(document)
     assert result is None
+
+
+def test_part_name_with_surrounding_whitespace():
+    wsdl_content = StringIO(
+        """
+    <definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+                 xmlns:tns="http://tests.python-zeep.org/tns"
+                 xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+                 xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                 targetNamespace="http://tests.python-zeep.org/tns">
+
+      <message name="Input">
+        <part name="arg1 " type="xsd:string"/>
+        <part name="auth " type="xsd:string"/>
+      </message>
+      <message name="Output">
+        <part name="IntegerResult " type="xsd:int"/>
+      </message>
+
+      <portType name="TestPortType">
+        <operation name="TestOperation">
+          <input message="Input"/>
+          <output message="Output"/>
+        </operation>
+      </portType>
+
+      <binding name="TestBinding" type="tns:TestPortType">
+        <soap:binding style="rpc" transport="http://schemas.xmlsoap.org/soap/http"/>
+        <operation name="TestOperation">
+          <soap:operation soapAction=""/>
+          <input>
+            <soap:header message="tns:Input" part="auth " use="literal"/>
+            <soap:body use="literal"
+                       namespace="http://test.python-zeep.org/tests/rpc"/>
+          </input>
+          <output>
+            <soap:body use="literal"
+                       namespace="http://test.python-zeep.org/tests/rpc"/>
+          </output>
+        </operation>
+      </binding>
+    </definitions>
+    """.strip()
+    )
+
+    root = wsdl.Document(wsdl_content, None)
+
+    binding = root.bindings["{http://tests.python-zeep.org/tns}TestBinding"]
+    operation = binding.get("TestOperation")
+
+    serialized = operation.input.serialize(arg1="ah1", _soapheaders={"auth": "secret"})
+    expected = """
+        <?xml version="1.0"?>
+        <soap-env:Envelope
+            xmlns:soap-env="http://schemas.xmlsoap.org/soap/envelope/">
+          <soap-env:Header>
+            <auth>secret</auth>
+          </soap-env:Header>
+          <soap-env:Body>
+            <ns0:TestOperation xmlns:ns0="http://test.python-zeep.org/tests/rpc">
+              <arg1>ah1</arg1>
+            </ns0:TestOperation>
+          </soap-env:Body>
+        </soap-env:Envelope>
+    """
+    assert_nodes_equal(expected, serialized.content)
+
+    document = load_xml(
+        """
+        <soap-env:Envelope
+            xmlns:soap-env="http://schemas.xmlsoap.org/soap/envelope/">
+          <soap-env:Body>
+            <ns0:TestOperationResponse
+                xmlns:ns0="http://test.python-zeep.org/tests/rpc">
+              <IntegerResult>42</IntegerResult>
+            </ns0:TestOperationResponse>
+          </soap-env:Body>
+        </soap-env:Envelope>
+    """
+    )
+    assert operation.output.deserialize(document) == 42

@@ -19,6 +19,14 @@ def qname_attr(
     return None
 
 
+def nmtoken_attr(node: etree._Element, attr_name: str) -> typing.Optional[str]:
+    """Return the attribute without the whitespace that xsd:NMTOKEN ignores."""
+    value = node.get(attr_name)
+    if value is not None:
+        return value.strip()
+    return None
+
+
 def as_qname(value: str, nsmap, target_namespace=None) -> etree.QName:
     """Convert the given value to a QName"""
     value = value.strip()  # some xsd's contain leading/trailing spaces
