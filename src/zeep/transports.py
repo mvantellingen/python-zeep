@@ -197,11 +197,14 @@ class AsyncTransport(Transport):
         self._close_session = False
         self.cache = cache
         proxy_kwargs = {HTTPX_PROXY_KWARG_NAME: proxy}
-        self.wsdl_client = wsdl_client or httpx.Client(
-            verify=verify_ssl,
-            timeout=timeout,
-            **proxy_kwargs,
-        )
+        self._owns_wsdl_client = wsdl_client is None
+        if self._owns_wsdl_client:
+            wsdl_client = httpx.Client(
+                verify=verify_ssl,
+                timeout=timeout,
+                **proxy_kwargs,
+            )
+        self.wsdl_client = wsdl_client
         self.client = client or httpx.AsyncClient(
             verify=verify_ssl,
             timeout=operation_timeout,
@@ -217,7 +220,11 @@ class AsyncTransport(Transport):
         }
 
     async def aclose(self):
-        await self.client.aclose()
+        try:
+            await self.client.aclose()
+        finally:
+            if self._owns_wsdl_client:
+                self.wsdl_client.close()
 
     def _load_remote_data(self, url):
         response = self.wsdl_client.get(url)
