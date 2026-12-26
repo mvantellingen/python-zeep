@@ -28,7 +28,11 @@ def get_security_header(doc):
 
 def get_timestamp(timestamp=None, zulu_timestamp=None):
     timestamp = timestamp or datetime.datetime.now(datetime.timezone.utc)
-    timestamp = timestamp.replace(tzinfo=datetime.timezone.utc, microsecond=0)
+    if timestamp.tzinfo is not None and timestamp.utcoffset() is not None:
+        timestamp = timestamp.astimezone(datetime.timezone.utc)
+    else:
+        timestamp = timestamp.replace(tzinfo=datetime.timezone.utc)
+    timestamp = timestamp.replace(microsecond=0)
     if zulu_timestamp:
         return timestamp.isoformat().replace("+00:00", "Z")
     else:
