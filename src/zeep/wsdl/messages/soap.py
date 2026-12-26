@@ -12,7 +12,7 @@ from lxml import etree
 from lxml.builder import ElementMaker
 
 from zeep import exceptions, xsd
-from zeep.utils import as_qname
+from zeep.utils import as_qname, nmtoken_attr
 from zeep.wsdl.messages.base import ConcreteMessage, SerializedMessage
 from zeep.wsdl.messages.multiref import process_multiref
 from zeep.xsd.context import XmlParserContext
@@ -230,7 +230,7 @@ class SoapMessage(ConcreteMessage):
 
         """
         return {
-            "part": xmlelement.get("part"),
+            "part": nmtoken_attr(xmlelement, "part"),
             "use": xmlelement.get("use", "literal"),
             "encodingStyle": xmlelement.get("encodingStyle"),
             "namespace": xmlelement.get("namespace"),
@@ -279,7 +279,7 @@ class SoapMessage(ConcreteMessage):
         try:
             return {
                 "message": message_qname,
-                "part": attributes["part"],
+                "part": attributes["part"].strip(),
                 "use": attributes["use"],
                 "encodingStyle": attributes.get("encodingStyle"),
                 "namespace": attributes.get("namespace"),

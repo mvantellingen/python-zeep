@@ -9,7 +9,7 @@ import typing
 from lxml import etree
 
 from zeep.exceptions import IncompleteMessage, LookupError, NamespaceError
-from zeep.utils import qname_attr
+from zeep.utils import nmtoken_attr, qname_attr
 from zeep.wsdl import definitions
 
 if typing.TYPE_CHECKING:
@@ -47,7 +47,7 @@ def parse_abstract_message(
     parts = []
 
     for part in xmlelement.findall("wsdl:part", namespaces=NSMAP):
-        part_name = part.get("name")
+        part_name = nmtoken_attr(part, "name")
         part_element = qname_attr(part, "element")
         part_type = qname_attr(part, "type")
 
