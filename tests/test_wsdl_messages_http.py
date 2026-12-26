@@ -1,5 +1,7 @@
 from io import StringIO
 
+import pytest
+
 from tests.utils import assert_nodes_equal, load_xml
 from zeep.wsdl import wsdl
 
@@ -416,6 +418,60 @@ def test_mime_xml_deserialize():
     serialized = operation.output.deserialize(node)
     assert serialized.item_1 == "foo"
     assert serialized.item_2 == "bar"
+
+
+@pytest.mark.parametrize(
+    "binding",
+    ['<mime:mimeXml part="Body"/>', '<mime:content type="text/xml" part="Body"/>'],
+)
+@pytest.mark.parametrize(
+    "first, body",
+    [
+        ('element="tns:label"', 'element="tns:count"'),
+        ('type="xsd:string"', 'type="xsd:int"'),
+    ],
+)
+def test_mime_reply_uses_named_part(binding, first, body):
+    document = wsdl.Document(
+        StringIO(
+            f"""
+            <definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+                xmlns:http="http://schemas.xmlsoap.org/wsdl/http/"
+                xmlns:mime="http://schemas.xmlsoap.org/wsdl/mime/"
+                xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                xmlns:tns="urn:test" targetNamespace="urn:test">
+              <types>
+                <xsd:schema targetNamespace="urn:test">
+                  <xsd:element name="label" type="xsd:string"/>
+                  <xsd:element name="count" type="xsd:int"/>
+                </xsd:schema>
+              </types>
+              <message name="Input"/>
+              <message name="Output">
+                <part name="Label" {first}/>
+                <part name="Body" {body}/>
+              </message>
+              <portType name="Port">
+                <operation name="Count">
+                  <input message="tns:Input"/>
+                  <output message="tns:Output"/>
+                </operation>
+              </portType>
+              <binding name="Binding" type="tns:Port">
+                <http:binding verb="GET"/>
+                <operation name="Count">
+                  <http:operation location="/count"/>
+                  <input><http:urlEncoded/></input>
+                  <output>{binding}</output>
+                </operation>
+              </binding>
+            </definitions>
+            """
+        ),
+        None,
+    )
+    operation = document.bindings["{urn:test}Binding"].get("Count")
+    assert operation.process_reply(b'<count xmlns="urn:test">42</count>') == 42
 
 
 def test_mime_multipart_parse():
