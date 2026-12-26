@@ -105,13 +105,20 @@ _SPECIAL_FLOATS = {
 }
 
 
+def _special_float(value):
+    """Return the XML Schema literal of infinity or NaN, None for other values."""
+    if isinstance(value, _Decimal) and value.is_nan():
+        # The text can also have a sign, a payload or the "s" of a signaling NaN
+        return "NaN"
+    return _SPECIAL_FLOATS.get(str(value).lower())
+
+
 class Float(BuiltinType):
     _default_qname = xsd_ns("float")
     accepted_types = [float, _Decimal, str]
 
     def xmlvalue(self, value):
-        text = str(value)
-        return _SPECIAL_FLOATS.get(text.lower(), text.upper())
+        return _special_float(value) or str(value).upper()
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):
@@ -124,8 +131,7 @@ class Double(BuiltinType):
 
     @check_no_collection
     def xmlvalue(self, value):
-        text = str(value)
-        return _SPECIAL_FLOATS.get(text.lower(), text)
+        return _special_float(value) or str(value)
 
     @treat_whitespace("collapse")
     def pythonvalue(self, value):

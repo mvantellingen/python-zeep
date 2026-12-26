@@ -114,6 +114,9 @@ class TestFloat:
             (float("nan"), "NaN"),
             ("NaN", "NaN"),
             (D("Infinity"), "INF"),
+            (D("-NaN"), "NaN"),
+            (D("NaN42"), "NaN"),
+            (D("sNaN"), "NaN"),
         ],
     )
     def test_xmlvalue_special(self, value, expected):
@@ -147,6 +150,9 @@ class TestDouble:
             (float("nan"), "NaN"),
             ("NaN", "NaN"),
             (D("Infinity"), "INF"),
+            (D("-NaN"), "NaN"),
+            (D("NaN42"), "NaN"),
+            (D("sNaN"), "NaN"),
         ],
     )
     def test_xmlvalue_special(self, value, expected):
