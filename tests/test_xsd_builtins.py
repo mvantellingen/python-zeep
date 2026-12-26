@@ -56,6 +56,15 @@ class TestToken:
         result = instance.pythonvalue("  foobar ")
         assert result == "foobar"
 
+    def test_collapse_xml_whitespace(self):
+        element = xsd.Element("name", xsd.Token())
+        node = etree.fromstring("<name>  North  &#x9;&#xD;&#xA; West   </name>")
+        assert element.parse(node, None) == "North West"
+
+    def test_keep_non_breaking_spaces(self):
+        value = "\u00a0North\u00a0\u00a0West\u00a0"
+        assert builtins.Token().pythonvalue(value) == value
+
 
 class TestBoolean:
     def test_xmlvalue(self):
