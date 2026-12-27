@@ -140,6 +140,31 @@ def test_choice_same_local_name_in_different_namespaces(repeated, value, text):
         assert result.message is None
 
 
+@pytest.mark.parametrize("repeated", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+def test_choice_keeps_an_empty_list_value(repeated, nested):
+    tags = xsd.Element("tags", xsd.ListType(xsd.String()))
+    choice = xsd.Choice(
+        [xsd.Sequence([tags]) if nested else tags, xsd.Element("number", xsd.Int())],
+        max_occurs="unbounded" if repeated else 1,
+    )
+    request = xsd.Element("request", xsd.ComplexType(choice))
+    obj = request(_value_1=[{"tags": []}]) if repeated else request(tags=[])
+
+    node = render_node(request, obj)[0]
+    assert [child.tag for child in node] == ["tags"]
+    assert not node[0].text
+
+
+def test_empty_repeated_element_leaves_other_choice_available():
+    tags = xsd.Element("tags", xsd.String(), min_occurs=0, max_occurs="unbounded")
+    choice = xsd.Choice([xsd.Sequence([tags]), xsd.Element("number", xsd.Int())])
+    request = xsd.Element("request", xsd.ComplexType(choice))
+
+    node = render_node(request, request(tags=[], number=0))[0]
+    assert_nodes_equal(node, "<request><number>0</number></request>")
+
+
 def test_choice_uses_the_matching_type_for_same_named_elements():
     first = xsd.ComplexType(xsd.Sequence([xsd.Element("{urn:a}id", xsd.String())]))
     second = xsd.ComplexType(xsd.Sequence([xsd.Element("{urn:b}id", xsd.String())]))

@@ -31,9 +31,12 @@ from zeep.xsd.utils import (
 __all__ = ["All", "Choice", "Group", "Sequence"]
 
 
-def _has_value(value):
-    # Absent repeated elements parse to [], while False and 0 are real values.
-    return bool(value) if isinstance(value, list) else value is not None
+def _has_value(element, value):
+    # [] means zero occurrences for a repeating element, but is a valid
+    # value for a single element of type xsd:list.
+    if isinstance(value, list) and element.accepts_multiple:
+        return bool(value)
+    return value is not None
 
 
 class Indicator(Base):
@@ -127,7 +130,7 @@ class OrderIndicator(Indicator, list):
             num = 0
             for name, element in self.elements_nested:
                 if isinstance(element, Element):
-                    if name in value and _has_value(value[name]):
+                    if name in value and _has_value(element, value[name]):
                         num += 1
                 else:
                     num += element.accept(value)
@@ -470,7 +473,10 @@ class Choice(OrderIndicator):
                 subresult = choice.parse_kwargs(kwargs, name, temp_kwargs)
 
                 if subresult:
-                    if not any(_has_value(v) for v in subresult.values()):
+                    fields = choice.elements if name is None else [(name, choice)]
+                    if not any(
+                        _has_value(field, subresult.get(key)) for key, field in fields
+                    ):
                         available_kwargs.intersection_update(temp_kwargs)
                         result.update(subresult)
                     elif not found:
@@ -525,10 +531,13 @@ class Choice(OrderIndicator):
         for name, element in self.elements_nested:
             if isinstance(element, Element):
                 if self.accepts_multiple:
-                    if all(name in item and _has_value(item[name]) for item in values):
+                    if all(
+                        name in item and _has_value(element, item[name])
+                        for item in values
+                    ):
                         nums.add(1)
                 else:
-                    if name in values and _has_value(values[name]):
+                    if name in values and _has_value(element, values[name]):
                         nums.add(1)
             else:
                 num = element.accept(values)
@@ -549,7 +558,7 @@ class Choice(OrderIndicator):
                 if name not in value:
                     continue
                 choice_value = value[name]
-                if not _has_value(choice_value):
+                if not _has_value(element, choice_value):
                     continue
                 if name == element.name:
                     element = self._match_type(element, choice_value)
