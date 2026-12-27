@@ -31,6 +31,11 @@ from zeep.xsd.utils import (
 __all__ = ["All", "Choice", "Group", "Sequence"]
 
 
+def _has_value(value):
+    # Absent repeated elements parse to [], while False and 0 are real values.
+    return bool(value) if isinstance(value, list) else value is not None
+
+
 class Indicator(Base):
     """Base class for the other indicators"""
 
@@ -90,13 +95,13 @@ class OrderIndicator(Indicator, list):
         generator = NamePrefixGenerator()
         generator_2 = UniqueNameGenerator()
 
-        for elm in self:
+        for elm in self._iter_elements():
             if isinstance(elm, (All, Choice, Group, Sequence)):
                 if elm.accepts_multiple:
                     result.append((generator.get_name(), elm))
                 else:
-                    for sub_name, sub_elm in elm.elements:
-                        sub_name = generator_2.create_name(sub_name)
+                    for sub_name, _ in elm.elements:
+                        generator_2.create_name(sub_name)
                     result.append((None, elm))
             elif isinstance(elm, (Any, Choice)):
                 result.append((generator.get_name(), elm))
@@ -104,6 +109,9 @@ class OrderIndicator(Indicator, list):
                 name = generator_2.create_name(elm.attr_name)
                 result.append((name, elm))
         return result
+
+    def _iter_elements(self):
+        return iter(self)
 
     def accept(self, values):
         """Return the number of values which are accepted by this choice.
@@ -119,7 +127,7 @@ class OrderIndicator(Indicator, list):
             num = 0
             for name, element in self.elements_nested:
                 if isinstance(element, Element):
-                    if element.name in value and value[element.name] is not None:
+                    if name in value and _has_value(value[name]):
                         num += 1
                 else:
                     num += element.accept(value)
@@ -427,7 +435,7 @@ class Choice(OrderIndicator):
 
             # TODO: Use most greedy choice instead of first matching
             for value in values:
-                for element in self:
+                for field_name, element in self.elements_nested:
                     if isinstance(element, OrderIndicator):
                         choice_value = value[name] if name in value else value
                         if element.accept(choice_value):
@@ -437,9 +445,8 @@ class Choice(OrderIndicator):
                         if isinstance(element, Any):
                             result.append(value)
                             break
-                        elif element.name in value:
-                            choice_value = value.get(element.name)
-                            result.append({element.name: choice_value})
+                        elif field_name in value:
+                            result.append({field_name: value[field_name]})
                             break
                 else:
                     raise TypeError(
@@ -463,7 +470,7 @@ class Choice(OrderIndicator):
                 subresult = choice.parse_kwargs(kwargs, name, temp_kwargs)
 
                 if subresult:
-                    if not any(subresult.values()):
+                    if not any(_has_value(v) for v in subresult.values()):
                         available_kwargs.intersection_update(temp_kwargs)
                         result.update(subresult)
                     elif not found:
@@ -518,10 +525,10 @@ class Choice(OrderIndicator):
         for name, element in self.elements_nested:
             if isinstance(element, Element):
                 if self.accepts_multiple:
-                    if all(name in item and item[name] for item in values):
+                    if all(name in item and _has_value(item[name]) for item in values):
                         nums.add(1)
                 else:
-                    if name in values and values[name]:
+                    if name in values and _has_value(values[name]):
                         nums.add(1)
             else:
                 num = element.accept(values)
@@ -539,14 +546,14 @@ class Choice(OrderIndicator):
 
         for name, element in self.elements_nested:
             if isinstance(element, Element):
-                if element.name in value:
-                    try:
-                        choice_value = value[element.name]
-                    except KeyError:
-                        choice_value = value
-
-                    if choice_value is not None:
-                        matches.append((1, element, choice_value))
+                if name not in value:
+                    continue
+                choice_value = value[name]
+                if not _has_value(choice_value):
+                    continue
+                if name == element.name:
+                    element = self._match_type(element, choice_value)
+                matches.append((1, element, choice_value))
             else:
                 if name is not None:
                     try:
@@ -563,6 +570,20 @@ class Choice(OrderIndicator):
         if matches:
             matches = sorted(matches, key=operator.itemgetter(0), reverse=True)
             return matches[0][1:]
+
+    def _match_type(self, element, value):
+        """A typed value can identify a same-named element in another namespace."""
+        value_type = getattr(value, "_xsd_type", None)
+        if value_type is None or value_type is element.type:
+            return element
+        matches = [
+            candidate
+            for _, candidate in self.elements_nested
+            if isinstance(candidate, Element)
+            and candidate.name == element.name
+            and candidate.type is value_type
+        ]
+        return matches[0] if len(matches) == 1 else element
 
     def signature(self, schema=None, standalone=True):
         parts = []
@@ -584,6 +605,20 @@ class Sequence(OrderIndicator):
     within the containing element.
 
     """
+
+    def _iter_elements(self):
+        # A non-repeating group of sequence fields shares its parent's
+        # name scope. Assign aliases here, without changing the shared group.
+        for element in self:
+            if (
+                isinstance(element, Group)
+                and not element.accepts_multiple
+                and isinstance(element.child, Sequence)
+                and not element.child.accepts_multiple
+            ):
+                yield from element.child._iter_elements()
+            else:
+                yield element
 
     def parse_xmlelements(self, xmlelements, schema, name=None, context=None):
         """Consume matching xmlelements

@@ -101,6 +101,82 @@ def test_choice_element_second_elm():
     assert value.item_3 is None
 
 
+def test_choice_with_a_name_also_used_in_a_sequence():
+    person = xsd.Sequence(
+        [xsd.Element("name", xsd.String()), xsd.Element("code", xsd.String())]
+    )
+    involved = xsd.ComplexType(xsd.Choice([person, xsd.Element("code", xsd.String())]))
+
+    node = render_node(involved, involved(code__1="external"))
+    assert_nodes_equal(node, "<document><code>external</code></document>")
+
+    node = render_node(involved, involved(name="Alice", code="local"))
+    assert_nodes_equal(
+        node, "<document><name>Alice</name><code>local</code></document>"
+    )
+
+
+@pytest.mark.parametrize("repeated", [False, True])
+@pytest.mark.parametrize("value, text", [(True, "true"), (False, "false")])
+def test_choice_same_local_name_in_different_namespaces(repeated, value, text):
+    choice = xsd.Choice(
+        [
+            xsd.Element("{urn:a}message", xsd.Boolean()),
+            xsd.Element("{urn:b}message", xsd.Boolean()),
+        ],
+        max_occurs="unbounded" if repeated else 1,
+    )
+    request = xsd.Element("request", xsd.ComplexType(choice))
+    fields = {"message__1": value}
+    obj = request(_value_1=[fields]) if repeated else request(**fields)
+
+    node = render_node(request, obj)[0]
+    assert [(child.tag, child.text) for child in node] == [("{urn:b}message", text)]
+    result = request.parse(node, xsd.Schema())
+    if repeated:
+        assert result._value_1 == [fields]
+    else:
+        assert result.message__1 is value
+        assert result.message is None
+
+
+def test_choice_uses_the_matching_type_for_same_named_elements():
+    first = xsd.ComplexType(xsd.Sequence([xsd.Element("{urn:a}id", xsd.String())]))
+    second = xsd.ComplexType(xsd.Sequence([xsd.Element("{urn:b}id", xsd.String())]))
+    request = xsd.ComplexType(
+        xsd.Choice(
+            [
+                xsd.Element("{urn:a}message", first),
+                xsd.Element("{urn:b}message", second),
+            ]
+        )
+    )
+
+    node = render_node(request, request(message=second(id="42")))
+    assert node[0].tag == "{urn:b}message"
+    assert node[0][0].tag == "{urn:b}id"
+    assert node[0][0].text == "42"
+
+
+def test_choice_keeps_the_requested_field_when_type_is_ambiguous():
+    shared = xsd.ComplexType(
+        xsd.Sequence([xsd.Element("id", xsd.String())]), qname=etree.QName("Shared")
+    )
+    request = xsd.ComplexType(
+        xsd.Choice(
+            [
+                xsd.Element("{urn:a}message", xsd.AnyType()),
+                xsd.Element("{urn:b}message", shared),
+                xsd.Element("{urn:c}message", shared),
+            ]
+        )
+    )
+
+    value = shared(id="42")
+    assert render_node(request, request(message=value))[0].tag == "{urn:a}message"
+    assert render_node(request, request(message__2=value))[0].tag == "{urn:c}message"
+
+
 def test_choice_element_second_elm_positional():
     node = etree.fromstring(
         """

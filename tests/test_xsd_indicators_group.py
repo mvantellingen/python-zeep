@@ -5,6 +5,30 @@ from tests.utils import assert_nodes_equal, load_xml, render_node
 from zeep import xsd
 
 
+def test_groups_with_same_local_name_keep_both_values():
+    def group(ns):
+        note = xsd.Element(etree.QName(ns, "note"), xsd.String(), min_occurs=0)
+        return xsd.Group(etree.QName(ns, "extension"), xsd.Sequence([note]))
+
+    left, right = group("urn:a"), group("urn:b")
+    customer = xsd.Element("customer", xsd.ComplexType(xsd.Sequence([left, right])))
+    xml = load_xml(
+        """<customer xmlns:a="urn:a" xmlns:b="urn:b">
+          <a:note>first</a:note><b:note>second</b:note>
+        </customer>"""
+    )
+
+    result = customer.parse(xml, xsd.Schema())
+    assert result.note == "first"
+    assert result.note__1 == "second"
+    node = render_node(customer, result)[0]
+    assert [(e.tag, e.text) for e in node] == [(e.tag, e.text) for e in xml]
+
+    # The same group can be used on its own in another type.
+    single = xsd.ComplexType(xsd.Sequence([right]))
+    assert single(note="only").note == "only"
+
+
 def test_build_objects():
     custom_type = xsd.Element(
         etree.QName("http://tests.python-zeep.org/", "authentication"),
