@@ -1,6 +1,7 @@
 import os.path
 import typing
 from urllib.parse import urljoin, urlparse, urlunparse
+from urllib.request import url2pathname
 
 from lxml import etree
 from lxml.etree import Resolver, XMLParser, fromstring
@@ -76,6 +77,67 @@ def parse_xml(content: str, transport, base_url=None, settings=None):
         )
 
 
+def _check_reference(url, base_url, root_location, settings, forbid_local=False):
+    """Raise an exception if the document at base_url may not load the given url.
+
+    Documents retrieved via http(s) may only reference other http(s) resources,
+    otherwise a remote server is able to let us read local files. The same is
+    true if forbid_local is set, for remote documents without a base_url.
+
+    When ``settings.forbid_external`` is enabled then local documents may only
+    reference files in the directory (or subdirectories) of the root document.
+
+    """
+    is_remote = urlparse(str(url)).scheme in ("http", "https")
+    if is_remote:
+        if settings.forbid_external:
+            raise ExternalReferenceForbidden(url)
+    elif forbid_local:
+        raise ExternalReferenceForbidden(url)
+    elif base_url and urlparse(str(base_url)).scheme in ("http", "https"):
+        raise ExternalReferenceForbidden(url)
+    elif settings.forbid_external and not _in_root_directory(url, root_location):
+        raise ExternalReferenceForbidden(url)
+
+
+def _in_root_directory(url, root_location):
+    """Check if the local url is within the directory of the root document.
+
+    Symlinks are resolved, so these can't be used to escape the directory.
+
+    """
+    try:
+        path = _get_local_path(url)
+        root_path = _get_local_path(root_location)
+        if path is None or root_path is None:
+            return False
+        if "\0" in path:
+            # os.path.realpath() doesn't raise an exception for this on windows
+            return False
+
+        path = os.path.normcase(os.path.realpath(path))
+        root = os.path.normcase(os.path.realpath(os.path.dirname(root_path)))
+        return os.path.commonpath([root, path]) == root
+    except (OSError, ValueError):
+        # For example different drives on windows
+        return False
+
+
+def _get_local_path(location):
+    """Return the filesystem path for the location or None if it isn't local."""
+    if not location:
+        return None
+
+    parts = urlparse(str(location))
+    if parts.scheme in ("http", "https"):
+        return None
+    if parts.scheme == "file":
+        if parts.netloc not in ("", "localhost"):
+            return None
+        return url2pathname(parts.path)
+    return os.path.expanduser(str(location))
+
+
 def load_external(
     url: typing.Union[typing.IO, str],
     transport,
@@ -83,17 +145,26 @@ def load_external(
     settings=None,
     *,
     _initial: bool = False,
+    _root_location: typing.Optional[str] = None,
+    _forbid_local: bool = False,
 ):
     """Load an external XML document.
 
     :param url:
     :param transport:
-    :param base_url:
+    :param base_url: The url of the document which contains the reference. This
+      is used to resolve relative urls and to make sure that remote documents
+      can't reference local files.
     :param settings: A zeep.settings.Settings object containing parse settings.
     :type settings: zeep.settings.Settings
     :param _initial: Internal flag set by zeep when loading the user-supplied
       entry-point document; transitive imports leave it False so that
       ``settings.forbid_external`` can block them.
+    :param _root_location: The location of the user-supplied entry-point
+      document. When ``settings.forbid_external`` is enabled then only local
+      files in the same directory (or subdirectories) can be loaded.
+    :param _forbid_local: Internal flag to never load local files, used for
+      schemas which are part of a response.
 
     """
     settings = settings or Settings()
@@ -102,9 +173,8 @@ def load_external(
     else:
         if base_url:
             url = absolute_location(url, base_url)
-        if not _initial and settings.forbid_external:
-            if urlparse(str(url)).scheme in ("http", "https"):
-                raise ExternalReferenceForbidden(url)
+        if not _initial:
+            _check_reference(url, base_url, _root_location, settings, _forbid_local)
         content = transport.load(url)
     return parse_xml(content, transport, base_url, settings=settings)
 
@@ -116,17 +186,26 @@ async def load_external_async(
     settings=None,
     *,
     _initial: bool = False,
+    _root_location: typing.Optional[str] = None,
+    _forbid_local: bool = False,
 ):
     """Load an external XML document.
 
     :param url:
     :param transport:
-    :param base_url:
+    :param base_url: The url of the document which contains the reference. This
+      is used to resolve relative urls and to make sure that remote documents
+      can't reference local files.
     :param settings: A zeep.settings.Settings object containing parse settings.
     :type settings: zeep.settings.Settings
     :param _initial: Internal flag set by zeep when loading the user-supplied
       entry-point document; transitive imports leave it False so that
       ``settings.forbid_external`` can block them.
+    :param _root_location: The location of the user-supplied entry-point
+      document. When ``settings.forbid_external`` is enabled then only local
+      files in the same directory (or subdirectories) can be loaded.
+    :param _forbid_local: Internal flag to never load local files, used for
+      schemas which are part of a response.
 
     """
     settings = settings or Settings()
@@ -135,9 +214,8 @@ async def load_external_async(
     else:
         if base_url:
             url = absolute_location(url, base_url)
-        if not _initial and settings.forbid_external:
-            if urlparse(str(url)).scheme in ("http", "https"):
-                raise ExternalReferenceForbidden(url)
+        if not _initial:
+            _check_reference(url, base_url, _root_location, settings, _forbid_local)
         content = await transport.load(url)
     return parse_xml(content, transport, base_url, settings=settings)
 

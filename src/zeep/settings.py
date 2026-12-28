@@ -23,9 +23,15 @@ class Settings:
       (``http``/``https`` URLs reached via ``xsd:import``, ``xsd:include``,
       ``wsdl:import`` or lxml entity/DTD resolution) while parsing the
       user-supplied entry-point document. The entry-point WSDL or schema
-      itself is always loaded. Defaults to ``False`` for backwards
+      itself is always loaded. When the entry-point is a local file then it can
+      only reference files in its own directory or subdirectories, and when it
+      is a file object it can't reference local files at all. Store untrusted
+      documents in a dedicated directory, since other files in the same
+      directory can still be read. Defaults to ``False`` for backwards
       compatibility; enable when loading WSDLs from untrusted sources to
       mitigate SSRF via attacker-controlled import targets.
+      Documents loaded via ``http``/``https`` can never reference local files,
+      regardless of this setting.
       An :class:`zeep.exceptions.ExternalReferenceForbidden` is raised when a
       blocked fetch is attempted.
     :type forbid_external: bool

@@ -20,17 +20,31 @@ logger = logging.getLogger(__name__)
 class Schema:
     """A schema is a collection of schema documents."""
 
-    def __init__(self, node=None, transport=None, location=None, settings=None):
+    def __init__(
+        self,
+        node=None,
+        transport=None,
+        location=None,
+        settings=None,
+        *,
+        _forbid_local=False,
+    ):
         """
         :param node:
         :param transport:
         :param location:
         :param settings: The settings object
+        :param _forbid_local: Never load local files which are referenced by the
+          schema, used for schemas which are received from a remote server.
 
         """
         self.settings = settings or Settings()
 
+        self._forbid_local = _forbid_local
         self._transport = transport
+
+        # The location of the user-supplied document, see Settings.forbid_external
+        self._root_location = location
 
         self.documents = _SchemaContainer()
         self._prefix_map_auto = {}
@@ -120,8 +134,16 @@ class Schema:
         schema_node = load_external(
             url, self._transport, settings=self.settings, _initial=True
         )
-        document = self.create_new_document(schema_node, url=url)
-        document.resolve()
+
+        # This is a new user-supplied document, so its imports are relative to
+        # this document instead of the document this schema was created for.
+        root_location = self._root_location
+        self._root_location = url
+        try:
+            document = self.create_new_document(schema_node, url=url)
+            document.resolve()
+        finally:
+            self._root_location = root_location
 
     def get_element(self, qname) -> xsd_elements.Element:
         """Return a global xsd.Element object with the given qname"""
