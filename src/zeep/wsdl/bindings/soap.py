@@ -460,7 +460,7 @@ class SoapOperation(Operation):
               <wsdl:fault name="dataFault">
                 <soap:fault name="dataFault" use="literal"/>
               </wsdl:fault>
-            </operation>
+            </wsdl:operation>
 
         """
         name = xmlelement.get("name")
