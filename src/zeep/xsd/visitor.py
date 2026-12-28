@@ -235,7 +235,9 @@ class SchemaVisitor:
             return
 
         # Load the XML
-        schema_node = self._retrieve_data(location, base_url=self.document._location)
+        # Use the _base_url and not the _location, since these differ when this
+        # import is defined in an included document.
+        schema_node = self._retrieve_data(location, base_url=self.document._base_url)
 
         # Check if the xsd:import namespace matches the targetNamespace. If
         # the xsd:import statement didn't specify a namespace then make sure
@@ -1196,7 +1198,12 @@ class SchemaVisitor:
 
     def _retrieve_data(self, url: typing.IO, base_url=None):
         return load_external(
-            url, self.schema._transport, base_url, settings=self.schema.settings
+            url,
+            self.schema._transport,
+            base_url,
+            settings=self.schema.settings,
+            _root_location=self.schema._root_location,
+            _forbid_local=self.schema._forbid_local,
         )
 
     def _get_type(self, name):

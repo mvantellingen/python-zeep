@@ -49,7 +49,6 @@ class Transport:
 
         self._close_session = not session
         self.session = session or requests.Session()
-        self.session.mount("file://", FileAdapter())
         self.session.headers["User-Agent"] = "Zeep/%s (www.python-zeep.org)" % (
             get_version()
         )
@@ -141,10 +140,22 @@ class Transport:
 
     def _load_remote_data(self, url):
         self.logger.debug("Loading remote data from: %s", url)
+        if urlparse(url).scheme == "file":
+            return self._load_file_url(url)
+
         response = self.session.get(url, timeout=self.load_timeout)
         with closing(response):
             response.raise_for_status()
             return response.content
+
+    def _load_file_url(self, url):
+        # Don't mount the FileAdapter on self.session, since requests would then
+        # also use it when a remote server redirects to a file:// url.
+        with requests.Session() as session:
+            session.mount("file://", FileAdapter())
+            with closing(session.get(url)) as response:
+                response.raise_for_status()
+                return response.content
 
     @contextmanager
     def settings(self, timeout=None):
