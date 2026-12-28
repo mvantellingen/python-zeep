@@ -96,6 +96,17 @@ Simple method
     obj = element(item_1='foo')
 
 
+Elements with the same local name
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When a choice contains two elements named ``message`` in different namespaces,
+the signature lists them as ``message`` and ``message__1`` in schema order.
+Use the field name from the signature to select a branch with a dictionary,
+for example ``element(message__1={'id': '42'})`` for the second branch.
+With the plain ``message`` field, a value created using ``client.get_type()``
+selects the matching branch if its type identifies exactly one of the elements.
+
+
 Nested using _value_1
 ~~~~~~~~~~~~~~~~~~~~~
 .. code-block:: xml
