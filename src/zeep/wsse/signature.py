@@ -9,6 +9,8 @@ module.
 
 """
 
+import re
+
 from lxml import etree
 from lxml.etree import QName
 
@@ -25,6 +27,19 @@ except ImportError:
 
 # SOAP envelope
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
+
+# Transforms which keep all the content of the referenced element, so that the
+# digest covers the element as a whole.
+CONTENT_PRESERVING_TRANSFORMS = {
+    "http://www.w3.org/TR/2001/REC-xml-c14n-20010315",
+    "http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments",
+    "http://www.w3.org/2006/12/xml-c14n11",
+    "http://www.w3.org/2006/12/xml-c14n11#WithComments",
+    "http://www.w3.org/2001/10/xml-exc-c14n#",
+    "http://www.w3.org/2001/10/xml-exc-c14n#WithComments",
+    # Only removes the signature itself, which is never part of the Body.
+    "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
+}
 
 
 def _read_file(f_name):
@@ -341,8 +356,11 @@ def _verify_envelope_with_key(envelope, key, required_signed=None):
     for ref in refs:
         # Get the reference URI and cut off the initial '#'. Only same-document
         # references (URI="#id") are supported.
+        # xmlsec evaluates the reference as an XPointer expression, so only allow
+        # plain ids. Otherwise it can resolve to another element than the one we
+        # find here, e.g. with URI="#xpointer(...)" or when the id has a quote.
         uri = ref.get("URI")
-        if not uri or not uri.startswith("#"):
+        if not uri or not re.fullmatch(r"#[\w.:-]+", uri):
             raise SignatureVerificationFailed()
         referenced_id = uri[1:]
         # Pass the id as an XPath variable rather than interpolating it, so a
@@ -360,7 +378,13 @@ def _verify_envelope_with_key(envelope, key, required_signed=None):
             ctx.register_id(referenced[0], "Id", ns.WSU)
         except xmlsec.Error:
             raise SignatureVerificationFailed()
-        signed_nodes.append(referenced[0])
+        # Other transforms (e.g. XPath) can leave out parts of the element, in
+        # which case the element as a whole is not signed.
+        transforms = ref.xpath(
+            "ds:Transforms/ds:Transform/@Algorithm", namespaces={"ds": ns.DS}
+        )
+        if CONTENT_PRESERVING_TRANSFORMS.issuperset(transforms):
+            signed_nodes.append(referenced[0])
 
     ctx.key = key
 
@@ -383,8 +407,18 @@ def _verify_envelope_with_key(envelope, key, required_signed=None):
 
     # There must be exactly one Body, and it must be signed. With several
     # Bodies, different consumers could disagree about which one is "the" Body.
-    bodies = envelope.findall(QName(soap_env, "Body"))
-    if len(bodies) != 1 or not is_signed(bodies[0]):
+    # This includes a Body of the other SOAP version, since the binding of the
+    # client determines which one is used and not the received envelope.
+    bodies = [
+        node
+        for namespace in (ns.SOAP_ENV_11, ns.SOAP_ENV_12)
+        for node in envelope.findall(QName(namespace, "Body"))
+    ]
+    if (
+        len(bodies) != 1
+        or QName(bodies[0]).namespace != soap_env
+        or not is_signed(bodies[0])
+    ):
         raise SignatureVerificationFailed()
 
     # Every additionally required element must be present, and every
