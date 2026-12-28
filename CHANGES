@@ -1,3 +1,14 @@
+5.0.1 (unreleased)
+------------------
+ - Limit the expansion of SOAP multiref (``href="#id"``) elements in responses
+   of RPC style operations. A small response from a malicious server could
+   expand into a huge tree and exhaust the memory of the client. Circular
+   references, too deeply nested references and responses which expand to too
+   much data now raise ``zeep.exceptions.XMLParseError``. Use the
+   ``xml_huge_tree`` setting to disable the size limit. Reported by Inanna
+   Malick.
+ - Fix quadratic processing time of responses with many multiref elements.
+
 5.0.0 (2026-12-11)
 ------------------
 Security
