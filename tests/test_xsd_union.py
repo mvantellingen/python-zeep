@@ -93,3 +93,50 @@ def test_union_mixed():
     assert_nodes_equal(expected, node)
     value = elm.parse(list(node)[0], schema)
     assert value == "2018"
+
+
+def test_union_of_unions():
+    schema = xsd.Schema(
+        load_xml(
+            """
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                       targetNamespace="urn:example" xmlns:t="urn:example">
+              <xs:simpleType name="Small">
+                <xs:union memberTypes="xs:byte xs:short"/>
+              </xs:simpleType>
+              <xs:simpleType name="Large">
+                <xs:union memberTypes="xs:int xs:long"/>
+              </xs:simpleType>
+              <xs:simpleType name="Limited">
+                <xs:restriction base="t:Small"/>
+              </xs:simpleType>
+              <xs:simpleType name="Number">
+                <xs:union memberTypes="t:Limited t:Large"/>
+              </xs:simpleType>
+              <xs:simpleType name="NumberOrText">
+                <xs:union memberTypes="t:Number xs:string"/>
+              </xs:simpleType>
+              <xs:element name="number" type="t:Number"/>
+              <xs:element name="numberOrText" type="t:NumberOrText"/>
+            </xs:schema>
+            """
+        )
+    )
+
+    number = schema.get_element("{urn:example}number")
+    node = render_node(number, 42)[0]
+    assert node.text == "42"
+    assert number.parse(node, schema) == 42
+    assert number.type.pythonvalue("42") == 42
+
+    mixed = schema.get_element("{urn:example}numberOrText")
+    node = render_node(mixed, "0042")[0]
+    assert mixed.parse(node, schema) == "0042"
+
+
+def test_nested_union_with_list_members_preserves_text():
+    integers = xsd.ListType(xsd.Int())
+    strings = xsd.ListType(xsd.String())
+    union = xsd.UnionType([xsd.UnionType([integers]), strings]).resolve()
+    assert union.xmlvalue("001 002") == "001 002"
+    assert union.pythonvalue("001 002") == "001 002"
