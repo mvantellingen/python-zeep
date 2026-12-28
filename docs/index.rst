@@ -14,17 +14,19 @@ Highlights:
  * Experimental support for XOP messages
 
 
-A simple example:
+Download the :download:`sample stock quote WSDL <../tests/wsdl_files/soap.wsdl>`
+and save it as ``soap.wsdl``. Run this example from the same directory to
+build a SOAP request locally and inspect the XML:
 
 .. code-block:: python
 
+    from lxml import etree
     from zeep import Client
 
-    client = Client('http://www.webservicex.net/ConvertSpeed.asmx?WSDL')
-    result = client.service.ConvertSpeed(
-        100, 'kilometersPerhour', 'milesPerhour')
-
-    assert result == 62.137
+    client = Client('soap.wsdl')
+    request = client.create_message(
+        client.service, 'GetLastTradePrice', tickerSymbol='ACME')
+    print(etree.tostring(request, pretty_print=True, encoding='unicode'))
 
 
 Quick Introduction
@@ -115,24 +117,18 @@ See ``python -mzeep --help`` for more information about this command.
 A simple use-case
 =================
 
-To give you an idea how zeep works a basic example.
-
-.. code-block:: python
-
-    import zeep
-
-    wsdl = 'http://www.soapclient.com/xml/soapresponder.wsdl'
-    client = zeep.Client(wsdl=wsdl)
-    print(client.service.Method1('Zeep', 'is cool'))
-
-The WSDL used above only defines one simple function (``Method1``) which is
-made available by zeep via ``client.service.Method1``. It takes two arguments
-and returns a string. To get an overview of the services available on the
-endpoint you can run the following command in your terminal.
+To see how to call an operation, inspect the
+:download:`sample stock quote WSDL <../tests/wsdl_files/soap.wsdl>`.
+Run this command in the directory where you saved ``soap.wsdl``:
 
 .. code-block:: bash
 
-    python -mzeep http://www.soapclient.com/xml/soapresponder.wsdl
+    python -m zeep soap.wsdl
+
+Under ``StockQuotePort``, find ``GetLastTradePrice``. Its first argument is
+``tickerSymbol``, the value set to ``ACME`` in the request above. The sample
+uses a placeholder service address. With a WSDL for a live service, calling
+an operation on ``client.service`` sends the request to that service.
 
 
 .. note::
