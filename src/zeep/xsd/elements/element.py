@@ -9,6 +9,7 @@ from zeep.utils import qname_attr
 from zeep.xsd.const import Nil, NotSet, xsi_ns
 from zeep.xsd.context import XmlParserContext
 from zeep.xsd.elements.base import Base
+from zeep.xsd.signature import anonymous_type_signature, signature_scope
 from zeep.xsd.utils import create_prefixed_name, max_occurs_iter
 from zeep.xsd.valueobjects import CompoundValue
 
@@ -307,16 +308,18 @@ class Element(Base):
         self.resolve_type()
         return self
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         from zeep.xsd import ComplexType
 
         if self.type.is_global or (not standalone and self.is_global):
             value = self.type.get_prefixed_name(schema)
+        elif isinstance(self.type, ComplexType):
+            value = anonymous_type_signature(self.type, schema)
+            if not standalone:
+                value = "{%s}" % value
         else:
             value = self.type.signature(schema, standalone=False)
-
-            if not standalone and isinstance(self.type, ComplexType):
-                value = "{%s}" % value
 
         if standalone:
             value = "%s(%s)" % (self.get_prefixed_name(schema), value)

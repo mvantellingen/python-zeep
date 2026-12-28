@@ -21,6 +21,7 @@ from zeep.exceptions import UnexpectedElementError, ValidationError
 from zeep.xsd.const import NotSet, SkipValue
 from zeep.xsd.elements import Any, Element
 from zeep.xsd.elements.base import Base
+from zeep.xsd.signature import signature_scope
 from zeep.xsd.utils import (
     NamePrefixGenerator,
     UniqueNameGenerator,
@@ -253,6 +254,7 @@ class OrderIndicator(Indicator, list):
             if item is NotSet:
                 raise ValidationError("No value set", path=render_path)
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:
@@ -564,6 +566,7 @@ class Choice(OrderIndicator):
             matches = sorted(matches, key=operator.itemgetter(0), reverse=True)
             return matches[0][1:]
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:
@@ -746,6 +749,7 @@ class Group(Indicator):
         self.child = self.child.resolve()
         return self
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         name = create_prefixed_name(self.qname, schema)
         if standalone:

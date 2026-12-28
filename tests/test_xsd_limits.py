@@ -4,7 +4,7 @@ from lxml import etree
 from tests.utils import assert_nodes_equal, render_node
 from zeep import Settings, xsd
 from zeep.exceptions import LookupError, XMLParseError
-from zeep.xsd import limits
+from zeep.xsd import limits, signature
 
 
 def _schema(content, settings=None):
@@ -216,3 +216,52 @@ def test_extension_does_not_modify_group():
 def test_extension_with_group_of_base_type():
     schema = _schema(_group("A", _element("a")) + _extended(_ref("A"), _ref("A")))
     assert len(schema.get_element("{urn:t}Root").type.elements) == 2
+
+
+def _anonymous(name, content):
+    return (
+        f'<xs:element name="{name}" minOccurs="0"><xs:complexType>'
+        f"<xs:sequence>{content}</xs:sequence></xs:complexType></xs:element>"
+    )
+
+
+def _nested_anonymous_schema(depth):
+    groups = _group("G0", _element("item"))
+    for i in range(1, depth + 1):
+        ref = _ref(f"G{i - 1}")
+        groups += _group(f"G{i}", _anonymous("a", ref) + _anonymous("b", ref))
+    return _schema(groups + _root(_ref(f"G{depth}")))
+
+
+def test_signature_nested_anonymous_types():
+    value = _nested_anonymous_schema(2).get_element("{urn:t}Root").signature()
+    inner = "{a: {item: xsd:string}, b: {item: xsd:string}}"
+    assert value == "{urn:t}Root(a: %s, b: %s)" % (inner, inner)
+
+
+def test_signature_size_is_limited():
+    root = _nested_anonymous_schema(40).get_element("{urn:t}Root")
+    max_size = 2 * signature.MAX_ANONYMOUS_TYPES_SIZE
+
+    for item in (root, root.type, root.type._element):
+        value = item.signature()
+        assert "{...}" in value
+        assert len(value) < max_size
+
+    with pytest.raises(TypeError, match="unexpected keyword argument 'x'") as exc:
+        root(x=1)
+    assert len(str(exc.value)) < max_size
+
+    # The limit applies to every signature separately
+    small = _nested_anonymous_schema(2).get_element("{urn:t}Root")
+    assert "..." not in small.signature()
+
+
+def test_signature_recursive_anonymous_type():
+    schema = _schema(
+        _group("A", _element("item") + _anonymous("child", _ref("A")))
+        + _root(_ref("A"))
+    )
+    assert schema.get_element("{urn:t}Root").signature() == (
+        "{urn:t}Root(item: xsd:string, child: {item: xsd:string, child: {...}})"
+    )
