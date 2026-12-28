@@ -3,6 +3,7 @@ from lxml import etree
 
 from tests.utils import assert_nodes_equal, load_xml, render_node
 from zeep import xsd
+from zeep.exceptions import ValidationError
 
 
 def test_build_objects():
@@ -539,3 +540,39 @@ def test_xml_group_extension():
         "ns0:SubGroup(item_1: xsd:string, item_2: xsd:string, item_3: xsd:string)"
     )
     SubGroup(item_1="een", item_2="twee", item_3="drie")
+
+
+def test_group_max_occurs_too_many_items():
+    schema = xsd.Schema(
+        load_xml(
+            """
+        <xsd:schema
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:tns="http://tests.python-zeep.org/"
+            targetNamespace="http://tests.python-zeep.org/"
+            elementFormDefault="qualified">
+          <xsd:group name="group">
+            <xsd:sequence>
+              <xsd:element name="item" type="xsd:string"/>
+            </xsd:sequence>
+          </xsd:group>
+          <xsd:element name="container">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:group ref="tns:group" maxOccurs="2"/>
+              </xsd:sequence>
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:schema>
+    """
+        )
+    )
+    element = schema.get_element("{http://tests.python-zeep.org/}container")
+
+    value = element(_value_1=[{"item": "a"}, {"item": "b"}])
+    node = render_node(element, value)
+    assert [child.text for child in node[0]] == ["a", "b"]
+
+    value = element(_value_1=[{"item": "a"}, {"item": "b"}, {"item": "c"}])
+    with pytest.raises(ValidationError, match="Expected at most 2 items"):
+        render_node(element, value)

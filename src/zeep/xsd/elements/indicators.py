@@ -31,6 +31,16 @@ from zeep.xsd.utils import (
 __all__ = ["All", "Choice", "Group", "Sequence"]
 
 
+def _check_max_occurs(values, max_occurs, render_path):
+    """Raise ValidationError when a repeating indicator gets too many items."""
+    if isinstance(max_occurs, int) and 0 < max_occurs < len(values):
+        raise ValidationError(
+            "Expected at most %d items (maxOccurs check) %d items found."
+            % (max_occurs, len(values)),
+            path=render_path,
+        )
+
+
 class Indicator(Base):
     """Base class for the other indicators"""
 
@@ -175,7 +185,7 @@ class OrderIndicator(Indicator, list):
                 item_kwargs = [item_kwargs]
 
             result = []
-            for item_value in max_occurs_iter(self.max_occurs, item_kwargs):
+            for item_value in item_kwargs if self.max_occurs != 0 else []:
                 try:
                     item_kwargs = set(item_value.keys())
                 except AttributeError:
@@ -249,6 +259,7 @@ class OrderIndicator(Indicator, list):
                     element.render(parent, element_value, child_path)
 
     def validate(self, value, render_path):
+        _check_max_occurs(value, self.max_occurs, render_path)
         for item in value:
             if item is NotSet:
                 raise ValidationError("No value set", path=render_path)
@@ -687,7 +698,7 @@ class Group(Indicator):
 
             result = []
             sub_name = "_value_1" if self.child.accepts_multiple else None
-            for sub_kwargs in max_occurs_iter(self.max_occurs, item_kwargs):
+            for sub_kwargs in item_kwargs if self.max_occurs != 0 else []:
                 available_sub_kwargs = set(sub_kwargs.keys())
                 subresult = self.child.parse_kwargs(
                     sub_kwargs, sub_name, available_sub_kwargs
@@ -738,6 +749,8 @@ class Group(Indicator):
             values = [value]
         else:
             values = value
+
+        _check_max_occurs(values, self.max_occurs, render_path)
 
         for value in values:
             self.child.render(parent, value, render_path)
