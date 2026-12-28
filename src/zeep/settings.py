@@ -1,7 +1,13 @@
-import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 import attr
+
+# The temporary overrides of all Settings objects, by Settings._key. This is a
+# context variable since async tasks run in the same thread, and should not see
+# each others overrides. The dictionaries are shared between contexts, so these
+# should never be modified in place.
+_overrides: ContextVar[dict] = ContextVar("zeep_settings_overrides")
 
 
 @attr.s(slots=True)
@@ -23,14 +29,24 @@ class Settings:
       (``http``/``https`` URLs reached via ``xsd:import``, ``xsd:include``,
       ``wsdl:import`` or lxml entity/DTD resolution) while parsing the
       user-supplied entry-point document. The entry-point WSDL or schema
-      itself is always loaded. Defaults to ``False`` for backwards
+      itself is always loaded. When the entry-point is a local file then it can
+      only reference files in its own directory or subdirectories, and when it
+      is a file object it can't reference local files at all. Store untrusted
+      documents in a dedicated directory, since other files in the same
+      directory can still be read. Defaults to ``False`` for backwards
       compatibility; enable when loading WSDLs from untrusted sources to
       mitigate SSRF via attacker-controlled import targets.
+      Documents loaded via ``http``/``https`` can never reference local files,
+      regardless of this setting.
       An :class:`zeep.exceptions.ExternalReferenceForbidden` is raised when a
       blocked fetch is attempted.
     :type forbid_external: bool
     :param xml_huge_tree: disable lxml/libxml2 security restrictions and
-                          support very deep trees and very long text content
+                          support very deep trees and very long text content.
+                          This also disables the limit on the expansion of
+                          multiref (``href="#id"``) elements in responses, and
+                          the limit on the size of types in a schema after
+                          expanding the groups.
 
     :param force_https: Force all connections to HTTPS if the WSDL is also
       loaded from an HTTPS endpoint. (default: true)
@@ -62,27 +78,41 @@ class Settings:
     # xsd workarounds
     xsd_ignore_sequence_order = attr.ib(default=False)
 
-    _tls = attr.ib(default=attr.Factory(threading.local))
+    # Identifies this object in _overrides
+    _key = attr.ib(factory=object, init=False, repr=False)
 
     @contextmanager
     def __call__(self, **options):
-        current = {}
-        for key, value in options.items():
-            current[key] = getattr(self, key)
-            setattr(self._tls, key, value)
+        """Temporarily override settings.
+
+        The overrides are only visible in the current thread or async task, and
+        in the async tasks which are started within the context.
+
+        """
+        for name in options:
+            getattr(self, name)  # Raise an AttributeError for unknown settings
+
+        previous = _overrides.get({}).get(self._key, {})
+        current = {**previous, **options}
+        _overrides.set({**_overrides.get({}), self._key: current})
 
         try:
             yield
         finally:
-            for key, value in current.items():
-                default = getattr(self, key)
-                if value == default:
-                    delattr(self._tls, key)
-                else:
-                    setattr(self._tls, key, value)
+            # Only restore our own overrides. These are not active if the context
+            # manager is closed in another async task than where it was opened.
+            active = _overrides.get({})
+            if active.get(self._key) is current:
+                active = {k: v for k, v in active.items() if k is not self._key}
+                if previous:
+                    active[self._key] = previous
+                _overrides.set(active)
 
-    def __getattribute__(self, key):
-        _tls = object.__getattribute__(self, "_tls")
-        if key != "_tls" and hasattr(_tls, key):
-            return getattr(_tls, key)
-        return object.__getattribute__(self, key)
+    def __getattribute__(self, name):
+        overrides = _overrides.get(None)
+        if overrides:
+            key = object.__getattribute__(self, "_key")
+            values = overrides.get(key)
+            if values and name in values:
+                return values[name]
+        return object.__getattribute__(self, name)

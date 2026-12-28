@@ -21,6 +21,7 @@ from zeep.exceptions import UnexpectedElementError, ValidationError
 from zeep.xsd.const import NotSet, SkipValue
 from zeep.xsd.elements import Any, Element
 from zeep.xsd.elements.base import Base
+from zeep.xsd.signature import signature_scope
 from zeep.xsd.utils import (
     NamePrefixGenerator,
     UniqueNameGenerator,
@@ -98,7 +99,8 @@ class OrderIndicator(Indicator, list):
         generator = NamePrefixGenerator()
         generator_2 = UniqueNameGenerator()
 
-        for elm in self._iter_elements():
+        group_names = {}
+        for field, elm in self._iter_elements():
             if isinstance(elm, (All, Choice, Group, Sequence)):
                 if elm.accepts_multiple:
                     result.append((generator.get_name(), elm))
@@ -108,13 +110,18 @@ class OrderIndicator(Indicator, list):
                     result.append((None, elm))
             elif isinstance(elm, (Any, Choice)):
                 result.append((generator.get_name(), elm))
+            elif field in group_names:
+                result.append((group_names[field], elm))
             else:
                 name = generator_2.create_name(elm.attr_name)
+                if field is not None:
+                    group_names[field] = name
                 result.append((name, elm))
         return result
 
     def _iter_elements(self):
-        return iter(self)
+        for element in self:
+            yield None, element
 
     def accept(self, values):
         """Return the number of values which are accepted by this choice.
@@ -264,6 +271,7 @@ class OrderIndicator(Indicator, list):
             if item is NotSet:
                 raise ValidationError("No value set", path=render_path)
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:
@@ -594,6 +602,7 @@ class Choice(OrderIndicator):
         ]
         return matches[0] if len(matches) == 1 else element
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:
@@ -615,19 +624,20 @@ class Sequence(OrderIndicator):
 
     """
 
-    def _iter_elements(self):
-        # A non-repeating group of sequence fields shares its parent's
-        # name scope. Assign aliases here, without changing the shared group.
-        for element in self:
+    def _iter_elements(self, in_group=False):
+        # Inline sequence groups in the parent's name scope. References to
+        # the same group share its child sequence, so each slot keeps its alias.
+        for index, element in enumerate(self):
             if (
                 isinstance(element, Group)
                 and not element.accepts_multiple
                 and isinstance(element.child, Sequence)
                 and not element.child.accepts_multiple
             ):
-                yield from element.child._iter_elements()
+                yield from element.child._iter_elements(in_group=True)
             else:
-                yield element
+                field = (id(self), index) if in_group else None
+                yield field, element
 
     def parse_xmlelements(self, xmlelements, schema, name=None, context=None):
         """Consume matching xmlelements
@@ -790,6 +800,7 @@ class Group(Indicator):
         self.child = self.child.resolve()
         return self
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         name = create_prefixed_name(self.qname, schema)
         if standalone:

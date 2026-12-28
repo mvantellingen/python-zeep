@@ -137,13 +137,19 @@ class Document:
                 print("")
 
     def _get_xml_document(
-        self, location: typing.IO, *, _initial: bool = False
+        self,
+        location: typing.IO,
+        base_url: typing.Optional[str] = None,
+        *,
+        _initial: bool = False,
     ) -> etree._Element:
         """Load the XML content from the given location and return an
         lxml.Element object.
 
         :param location: The URL of the document to load
         :type location: string
+        :param base_url: The URL of the document which references the location,
+          defaults to the location of the root WSDL.
         :param _initial: True when loading the user-supplied entry-point WSDL;
           False for transitive ``wsdl:import`` documents (which are gated by
           ``settings.forbid_external``).
@@ -152,9 +158,10 @@ class Document:
         return load_external(
             location,
             self.transport,
-            self.location,
+            base_url or self.location,
             settings=self.settings,
             _initial=_initial,
+            _root_location=self.location,
         )
 
     def _add_definition(self, definition: "Definition"):
@@ -286,7 +293,7 @@ class Definition:
             if key in self.wsdl._definitions:
                 self.imports[key] = self.wsdl._definitions[key]
             else:
-                document = self.wsdl._get_xml_document(location)
+                document = self.wsdl._get_xml_document(location, self.location)
                 if etree.QName(document.tag).localname == "schema":
                     self.types.add_documents([document], location)
                 else:

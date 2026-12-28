@@ -29,6 +29,22 @@ def test_groups_with_same_local_name_keep_both_values():
     assert single(note="only").note == "only"
 
 
+def test_reused_group_keeps_its_field_name_after_a_namespace_collision():
+    first = xsd.Element("{urn:a}note", xsd.String())
+    note = xsd.Element("{urn:b}note", xsd.String())
+    group = xsd.Group(etree.QName("extension"), xsd.Sequence([note]))
+    customer = xsd.Element(
+        "customer", xsd.ComplexType(xsd.Sequence([first, group, group]))
+    )
+
+    node = render_node(customer, customer(note="one", note__1="two"))[0]
+    assert [(e.tag, e.text) for e in node] == [
+        ("{urn:a}note", "one"),
+        ("{urn:b}note", "two"),
+        ("{urn:b}note", "two"),
+    ]
+
+
 def test_build_objects():
     custom_type = xsd.Element(
         etree.QName("http://tests.python-zeep.org/", "authentication"),
