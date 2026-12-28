@@ -67,6 +67,10 @@
    ``xsd:group`` or ``xsd:attributeGroup`` references, which are not allowed by
    the XSD specification. Circular ``xsd:group`` references previously resulted
    in a ``RecursionError`` on first use. Reported by Nikhil Agrawal, Mettle Labs.
+ - Limit the size of the signatures which are shown in error messages and by
+   ``python -mzeep``. The size was exponential for groups with nested anonymous
+   types, and recursive anonymous types raised a ``RecursionError``. The types
+   which are left out are shown as ``...``.
  - Fix ``xsd:extension`` with a direct ``xsd:group`` reference. The elements of
    the base type were also added to all other uses of the group, and loading the
    schema failed with a ``RecursionError`` if the base type used the same group.

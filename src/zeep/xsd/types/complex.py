@@ -22,6 +22,7 @@ from zeep.xsd.elements import (
     Sequence,
 )
 from zeep.xsd.elements.indicators import OrderIndicator
+from zeep.xsd.signature import signature_scope
 from zeep.xsd.types.any import AnyType
 from zeep.xsd.types.simple import AnySimpleType
 from zeep.xsd.utils import NamePrefixGenerator
@@ -499,6 +500,7 @@ class ComplexType(AnyType):
         )
         return new.resolve()
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:
