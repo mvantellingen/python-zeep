@@ -1,7 +1,13 @@
-import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 import attr
+
+# The temporary overrides of all Settings objects, by Settings._key. This is a
+# context variable since async tasks run in the same thread, and should not see
+# each others overrides. The dictionaries are shared between contexts, so these
+# should never be modified in place.
+_overrides: ContextVar[dict] = ContextVar("zeep_settings_overrides")
 
 
 @attr.s(slots=True)
@@ -70,27 +76,41 @@ class Settings:
     # xsd workarounds
     xsd_ignore_sequence_order = attr.ib(default=False)
 
-    _tls = attr.ib(default=attr.Factory(threading.local))
+    # Identifies this object in _overrides
+    _key = attr.ib(factory=object, init=False, repr=False)
 
     @contextmanager
     def __call__(self, **options):
-        current = {}
-        for key, value in options.items():
-            current[key] = getattr(self, key)
-            setattr(self._tls, key, value)
+        """Temporarily override settings.
+
+        The overrides are only visible in the current thread or async task, and
+        in the async tasks which are started within the context.
+
+        """
+        for name in options:
+            getattr(self, name)  # Raise an AttributeError for unknown settings
+
+        previous = _overrides.get({}).get(self._key, {})
+        current = {**previous, **options}
+        _overrides.set({**_overrides.get({}), self._key: current})
 
         try:
             yield
         finally:
-            for key, value in current.items():
-                default = getattr(self, key)
-                if value == default:
-                    delattr(self._tls, key)
-                else:
-                    setattr(self._tls, key, value)
+            # Only restore our own overrides. These are not active if the context
+            # manager is closed in another async task than where it was opened.
+            active = _overrides.get({})
+            if active.get(self._key) is current:
+                active = {k: v for k, v in active.items() if k is not self._key}
+                if previous:
+                    active[self._key] = previous
+                _overrides.set(active)
 
-    def __getattribute__(self, key):
-        _tls = object.__getattribute__(self, "_tls")
-        if key != "_tls" and hasattr(_tls, key):
-            return getattr(_tls, key)
-        return object.__getattribute__(self, key)
+    def __getattribute__(self, name):
+        overrides = _overrides.get(None)
+        if overrides:
+            key = object.__getattribute__(self, "_key")
+            values = overrides.get(key)
+            if values and name in values:
+                return values[name]
+        return object.__getattribute__(self, name)

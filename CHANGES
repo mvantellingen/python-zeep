@@ -26,6 +26,16 @@
  - ``Transport`` no longer mounts a ``file://`` adapter on the (user supplied)
    ``requests`` session. Loading ``file://`` urls via ``Transport.load()`` still
    works.
+ - Isolate the overrides set via the ``client.settings(...)`` context manager
+   between async tasks. These were shared by all tasks in the same thread, so
+   for example an ``Authorization`` header set via ``extra_http_headers`` could
+   be sent with the requests of other tasks which use the same ``AsyncClient``.
+   Overrides now only apply to the current task and to tasks which are started
+   within the context. Reported by Jobzakung.
+ - Always restore the previous values when a ``client.settings(...)`` context
+   exits. Nested contexts with the same value raised an ``AttributeError``, and
+   attributes which were set after the context were ignored (#1524). Reported
+   by M-Colley.
 
 5.0.0 (2026-12-11)
 ------------------
