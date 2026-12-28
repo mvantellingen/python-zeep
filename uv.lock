@@ -1065,7 +1065,7 @@ requires-dist = [
     { name = "attrs", specifier = ">=17.2.0" },
     { name = "httpx", marker = "extra == 'async'", specifier = ">=0.15.0" },
     { name = "isodate", specifier = ">=0.5.4" },
-    { name = "lxml", specifier = ">=4.6.0" },
+    { name = "lxml", specifier = ">=5.0.0" },
     { name = "packaging", marker = "extra == 'async'" },
     { name = "platformdirs", specifier = ">=1.4.0" },
     { name = "requests", specifier = ">=2.7.0" },

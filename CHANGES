@@ -36,6 +36,13 @@
    exits. Nested contexts with the same value raised an ``AttributeError``, and
    attributes which were set after the context were ignored (#1524). Reported
    by M-Colley.
+ - Use the same XML parser settings for responses of HTTP GET/POST bindings as
+   for SOAP responses. With lxml < 5.0 external entities were resolved, so a
+   malicious server was able to include local files in the parsed response. The
+   ``forbid_dtd`` and ``forbid_entities`` settings are now also applied, and
+   invalid XML raises ``zeep.exceptions.XMLSyntaxError``. Reported by
+   arpitjain099.
+ - Require lxml 5.0 or newer.
 
 5.0.0 (2026-12-11)
 ------------------
