@@ -2,6 +2,7 @@ import os
 from unittest.mock import mock_open, patch
 
 import pytest
+import requests
 import requests_mock
 from pretend import stub
 
@@ -73,3 +74,21 @@ def test_settings_set_context_timeout():
             assert transport.operation_timeout == 90
         assert transport.operation_timeout == 120
     assert transport.operation_timeout is None
+
+
+def test_settings_restore_timeout_after_request_error():
+    transport = transports.Transport(operation_timeout=30)
+    url = "https://example.org/service"
+
+    with requests_mock.mock() as mock:
+        mock.post(url, exc=requests.exceptions.ReadTimeout)
+        mock.get(url, text="ok")
+
+        with transport.settings(timeout=10):
+            with pytest.raises(requests.exceptions.ReadTimeout):
+                with transport.settings(timeout=1):
+                    transport.post(url, b"request", {})
+            transport.get(url, {}, {})
+        transport.get(url, {}, {})
+
+    assert [request.timeout for request in mock.request_history] == [1, 10, 30]
