@@ -631,6 +631,7 @@ class SchemaVisitor:
         else:
             xsd_type = xsd_cls(qname=qname, is_global=is_global)
 
+        self.document._complex_types.append(xsd_type)
         if is_global:
             self.register_type(qname, xsd_type)
         return xsd_type

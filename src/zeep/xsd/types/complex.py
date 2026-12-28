@@ -437,6 +437,11 @@ class ComplexType(AnyType):
                     for item in reversed(base_element):
                         element.insert(0, item)
                 elif isinstance(element, Group):
+                    # The child is shared with the other references to the group
+                    child = element.child.resolve()
+                    element.child = child.clone(
+                        None, min_occurs=child.min_occurs, max_occurs=child.max_occurs
+                    )
                     for item in reversed(base_element):
                         element.child.insert(0, item)
 

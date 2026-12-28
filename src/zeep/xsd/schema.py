@@ -7,7 +7,7 @@ from lxml import etree
 from zeep import exceptions, ns
 from zeep.loader import load_external
 from zeep.settings import Settings
-from zeep.xsd import const
+from zeep.xsd import const, limits
 from zeep.xsd import elements as xsd_elements
 from zeep.xsd import types as xsd_types
 from zeep.xsd.elements import builtins as xsd_builtins_elements
@@ -125,6 +125,7 @@ class Schema:
             document = self.create_new_document(node, location)
             resolve_queue.append(document)
 
+        self._check_limits()
         for document in resolve_queue:
             document.resolve()
 
@@ -141,6 +142,7 @@ class Schema:
         self._root_location = url
         try:
             document = self.create_new_document(schema_node, url=url)
+            self._check_limits()
             document.resolve()
         finally:
             self._root_location = root_location
@@ -228,6 +230,11 @@ class Schema:
     def deserialize(self, node):
         elm = self.get_element(node.tag)
         return elm.parse(node, schema=self)
+
+    def _check_limits(self):
+        # This includes the documents which are imported by the new documents
+        documents = [doc for doc in self.documents if not doc._resolved]
+        limits.check_documents(self, documents)
 
     def _load_default_documents(self):
         schema = SchemaDocument(ns.XSD, None, None)
@@ -398,6 +405,9 @@ class SchemaDocument:
         self._elements = {}
         self._groups = {}
         self._types = {}
+
+        # All complex types, including the anonymous types
+        self._complex_types = []
 
         self._imports = OrderedDict()
         self._element_form = "unqualified"
