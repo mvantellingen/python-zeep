@@ -42,6 +42,20 @@
    ``forbid_dtd`` and ``forbid_entities`` settings are now also applied, and
    invalid XML raises ``zeep.exceptions.XMLSyntaxError``. Reported by
    arpitjain099.
+ - Fix two cases where unsigned content passed WS-Security signature
+   verification. An unsigned SOAP 1.1 ``Body`` could be added to a signed SOAP
+   1.2 message (or the other way round), after which the client raised a
+   ``Fault`` with the contents of the unsigned Body. And signature references
+   which are not a plain id, like ``#xpointer(...)``, could be resolved to
+   another element than the one which was checked. Verification now requires
+   exactly one ``Body``, counting both SOAP namespaces, and only accepts
+   ``#id`` references where the id consists of letters, digits, ``_``, ``.``,
+   ``:`` and ``-``. Other messages raise
+   ``zeep.exceptions.SignatureVerificationFailed``. Reported by juckchang.
+ - Signature references with transforms other than canonicalization and
+   enveloped-signature (e.g. XPath) no longer count as signing the ``Body`` or
+   the ``required_signed`` elements, since these transforms can leave parts of
+   the element out of the signature.
  - Require lxml 5.0 or newer.
 
 5.0.0 (2026-12-11)
