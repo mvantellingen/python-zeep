@@ -56,6 +56,20 @@
    enveloped-signature (e.g. XPath) no longer count as signing the ``Body`` or
    the ``required_signed`` elements, since these transforms can leave parts of
    the element out of the signature.
+ - Limit the size of types in XSD schemas after expanding ``xsd:group`` and
+   ``xsd:attributeGroup`` references. A small WSDL or XSD with groups which
+   repeatedly reference other groups multiple times could block the client for
+   minutes and exhaust its memory. Types and groups which expand to more than
+   50.000 items now raise ``zeep.exceptions.XMLParseError`` when the schema is
+   loaded. Use the ``xml_huge_tree`` setting to disable this limit. Reported by
+   Nikhil Agrawal, Mettle Labs.
+ - Raise ``zeep.exceptions.XMLParseError`` when loading a schema with circular
+   ``xsd:group`` or ``xsd:attributeGroup`` references, which are not allowed by
+   the XSD specification. Circular ``xsd:group`` references previously resulted
+   in a ``RecursionError`` on first use. Reported by Nikhil Agrawal, Mettle Labs.
+ - Fix ``xsd:extension`` with a direct ``xsd:group`` reference. The elements of
+   the base type were also added to all other uses of the group, and loading the
+   schema failed with a ``RecursionError`` if the base type used the same group.
  - Require lxml 5.0 or newer.
 
 5.0.0 (2026-12-11)
