@@ -200,6 +200,43 @@ class TestDateTime:
         value = datetime.datetime(2016, 3, 4, 0, 0, 0)
         assert instance.pythonvalue(" \r\n\t2016-03-04   ") == value
 
+    @pytest.mark.parametrize(
+        ("value", "date", "offset"),
+        [
+            ("2024-02-28T24:00:00", datetime.date(2024, 2, 29), None),
+            ("2024-02-29T24:00:00Z", datetime.date(2024, 3, 1), datetime.timedelta(0)),
+            (
+                "2023-12-31T24:00:00.0000000+02:30",
+                datetime.date(2024, 1, 1),
+                datetime.timedelta(hours=2, minutes=30),
+            ),
+        ],
+    )
+    def test_parse_end_of_day(self, value, date, offset):
+        element = xsd.Element("end", xsd.DateTime())
+        node = etree.Element("end")
+        node.text = value
+
+        result = element.parse(node, None)
+
+        assert result.date() == date
+        assert result.time() == datetime.time(0, 0)
+        assert result.utcoffset() == offset
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "2024-02-29T24:00:01",
+            "2024-02-29T24:00:00.0000001",
+            "2024-02-29T24:00:00+14:01",
+            "2024-W01-1T24:00:00",
+            "9999-12-31T24:00:00",
+        ],
+    )
+    def test_pythonvalue_invalid_end_of_day(self, value):
+        with pytest.raises(ValueError):
+            builtins.DateTime().pythonvalue(value)
+
     def test_pythonvalue_invalid(self):
         instance = builtins.DateTime()
         with pytest.raises(ValueError):
