@@ -11,6 +11,7 @@ from lxml.etree import fromstring
 
 from zeep import ns, xsd
 from zeep.helpers import serialize_object
+from zeep.utils import nmtoken_attr
 from zeep.wsdl.messages.base import ConcreteMessage, SerializedMessage
 from zeep.wsdl.utils import etree_to_string
 
@@ -128,7 +129,7 @@ class MimeContent(MimeMessage):
         content_node = xmlelement.find("mime:content", namespaces=cls._nsmap)
         if content_node is not None:
             content_type = content_node.get("type")
-            part_name = content_node.get("part")
+            part_name = nmtoken_attr(content_node, "part")
 
         obj = cls(definitions.wsdl, name, operation, content_type, part_name)
         return obj
@@ -169,7 +170,7 @@ class MimeXML(MimeMessage):
 
         content_node = xmlelement.find("mime:mimeXml", namespaces=cls._nsmap)
         if content_node is not None:
-            part_name = content_node.get("part")
+            part_name = nmtoken_attr(content_node, "part")
         obj = cls(definitions.wsdl, name, operation, part_name)
         return obj
 
