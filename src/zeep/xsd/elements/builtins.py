@@ -20,7 +20,13 @@ class Schema(Base):
     def parse(self, xmlelement, schema, context=None):
         from zeep.xsd.schema import Schema as _Schema
 
-        schema = _Schema(xmlelement, schema._transport)
+        # This schema is part of a response, so it is controlled by the server
+        schema = _Schema(
+            xmlelement,
+            schema._transport,
+            settings=schema.settings,
+            _forbid_local=True,
+        )
         context.schemas.append(schema)
         return schema
 

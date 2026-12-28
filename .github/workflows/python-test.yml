@@ -31,14 +31,16 @@ jobs:
       max-parallel: 4
       matrix:
         platform: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
     - name: Install system dependencies
       if: matrix.platform == 'ubuntu-latest'
       run: |
         sudo apt-get update
-        sudo apt-get install libssl-dev libxmlsec1 libxmlsec1-dev libxmlsec1-openssl libxslt1-dev pkg-config
+        # libxmlsec1-dev pulls in the runtime libraries, whose package names
+        # differ between Ubuntu releases (libxmlsec1 vs libxmlsec1t64).
+        sudo apt-get install libssl-dev libxmlsec1-dev libxslt1-dev pkg-config
 
     - name: Install system dependencies
       if: matrix.platform == 'macos-latest'
@@ -54,11 +56,11 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
-      # xmlsec has no wheels for Windows / Python 3.14, so it is only installed
+      # xmlsec has no wheels for Windows / Python 3.14+, so it is only installed
       # on mac/linux for Python <= 3.13 (matching the system deps above).
       run: >-
         uv sync --frozen --extra async
-        ${{ (matrix.platform != 'windows-latest' && matrix.python-version != '3.14') && '--extra xmlsec' || '' }}
+        ${{ (matrix.platform != 'windows-latest' && matrix.python-version != '3.14' && matrix.python-version != '3.15') && '--extra xmlsec' || '' }}
 
     - name: Test with pytest
       run: uv run --frozen coverage run --parallel -m pytest

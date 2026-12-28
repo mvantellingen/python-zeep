@@ -7,7 +7,7 @@ from lxml import etree
 from zeep import exceptions, ns
 from zeep.loader import load_external
 from zeep.settings import Settings
-from zeep.xsd import const
+from zeep.xsd import const, limits
 from zeep.xsd import elements as xsd_elements
 from zeep.xsd import types as xsd_types
 from zeep.xsd.elements import builtins as xsd_builtins_elements
@@ -20,17 +20,31 @@ logger = logging.getLogger(__name__)
 class Schema:
     """A schema is a collection of schema documents."""
 
-    def __init__(self, node=None, transport=None, location=None, settings=None):
+    def __init__(
+        self,
+        node=None,
+        transport=None,
+        location=None,
+        settings=None,
+        *,
+        _forbid_local=False,
+    ):
         """
         :param node:
         :param transport:
         :param location:
         :param settings: The settings object
+        :param _forbid_local: Never load local files which are referenced by the
+          schema, used for schemas which are received from a remote server.
 
         """
         self.settings = settings or Settings()
 
+        self._forbid_local = _forbid_local
         self._transport = transport
+
+        # The location of the user-supplied document, see Settings.forbid_external
+        self._root_location = location
 
         self.documents = _SchemaContainer()
         self._prefix_map_auto = {}
@@ -111,6 +125,7 @@ class Schema:
             document = self.create_new_document(node, location)
             resolve_queue.append(document)
 
+        self._check_limits()
         for document in resolve_queue:
             document.resolve()
 
@@ -120,8 +135,17 @@ class Schema:
         schema_node = load_external(
             url, self._transport, settings=self.settings, _initial=True
         )
-        document = self.create_new_document(schema_node, url=url)
-        document.resolve()
+
+        # This is a new user-supplied document, so its imports are relative to
+        # this document instead of the document this schema was created for.
+        root_location = self._root_location
+        self._root_location = url
+        try:
+            document = self.create_new_document(schema_node, url=url)
+            self._check_limits()
+            document.resolve()
+        finally:
+            self._root_location = root_location
 
     def get_element(self, qname) -> xsd_elements.Element:
         """Return a global xsd.Element object with the given qname"""
@@ -206,6 +230,11 @@ class Schema:
     def deserialize(self, node):
         elm = self.get_element(node.tag)
         return elm.parse(node, schema=self)
+
+    def _check_limits(self):
+        # This includes the documents which are imported by the new documents
+        documents = [doc for doc in self.documents if not doc._resolved]
+        limits.check_documents(self, documents)
 
     def _load_default_documents(self):
         schema = SchemaDocument(ns.XSD, None, None)
@@ -376,6 +405,9 @@ class SchemaDocument:
         self._elements = {}
         self._groups = {}
         self._types = {}
+
+        # All complex types, including the anonymous types
+        self._complex_types = []
 
         self._imports = OrderedDict()
         self._element_form = "unqualified"

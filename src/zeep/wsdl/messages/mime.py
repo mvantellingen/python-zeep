@@ -7,10 +7,10 @@ zeep.wsdl.messages.mime
 from urllib.parse import urlencode
 
 from lxml import etree
-from lxml.etree import fromstring
 
 from zeep import ns, xsd
 from zeep.helpers import serialize_object
+from zeep.loader import parse_xml
 from zeep.wsdl.messages.base import ConcreteMessage, SerializedMessage
 from zeep.wsdl.utils import etree_to_string
 
@@ -69,6 +69,9 @@ class MimeMessage(ConcreteMessage):
                 self.operation.name, xsd.ComplexType(xsd.Sequence(children))
             )
 
+    def _parse_xml(self, content):
+        return parse_xml(content, self.wsdl.transport, settings=self.wsdl.settings)
+
 
 class MimeContent(MimeMessage):
     """WSDL includes a way to bind abstract types to concrete messages in some
@@ -116,7 +119,7 @@ class MimeContent(MimeMessage):
         )
 
     def deserialize(self, node):
-        node = fromstring(node)
+        node = self._parse_xml(node)
         part = list(self.abstract.parts.values())[0]
         return part.type.parse_xmlelement(node)
 
@@ -158,7 +161,7 @@ class MimeXML(MimeMessage):
         raise NotImplementedError()
 
     def deserialize(self, node):
-        node = fromstring(node)
+        node = self._parse_xml(node)
         part = next(iter(self.abstract.parts.values()), None)
         return part.element.parse(node, self.wsdl.types)
 

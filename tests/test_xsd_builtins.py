@@ -3,7 +3,9 @@ from decimal import Decimal as D
 
 import isodate
 import pytest
+from lxml import etree
 
+from zeep import xsd
 from zeep.xsd.types import builtins
 
 
@@ -224,6 +226,35 @@ class TestTime:
 
         value = datetime.time(21, 14, 42)
         assert instance.pythonvalue("\t\r\n  21:14:42   ") == value
+
+    @pytest.mark.parametrize(
+        ("value", "offset"),
+        [
+            ("24:00:00", None),
+            ("24:00:00Z", datetime.timedelta(0)),
+            ("24:00:00+02:30", datetime.timedelta(hours=2, minutes=30)),
+            ("24:00:00+14:00", datetime.timedelta(hours=14)),
+            ("24:00:00.0000000-03:30", datetime.timedelta(hours=-3, minutes=-30)),
+        ],
+    )
+    def test_parse_end_of_day(self, value, offset):
+        element = xsd.Element("time", xsd.Time())
+        node = etree.Element("time")
+        node.text = value
+
+        result = element.parse(node, None)
+
+        assert isinstance(result, datetime.time)
+        assert result.replace(tzinfo=None) == datetime.time(0, 0)
+        assert result.utcoffset() == offset
+
+    @pytest.mark.parametrize(
+        "value",
+        ["24:01:00", "24:00:01", "24:00:00.1", "24:00:00.0000001", "24:00:00+14:01"],
+    )
+    def test_pythonvalue_invalid_end_of_day(self, value):
+        with pytest.raises(ValueError):
+            builtins.Time().pythonvalue(value)
 
     def test_pythonvalue_invalid(self):
         instance = builtins.Time()

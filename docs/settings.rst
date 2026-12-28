@@ -30,6 +30,11 @@ it you can do the following:
         assert response.status_code == 200
         assert response.content
 
+Options which are set via the context manager only apply to the current thread
+or async task, and to async tasks and ``asyncio.to_thread()`` calls which are
+started within the context. Options which are set as attribute apply to all
+threads and tasks.
+
 API
 ---
 
