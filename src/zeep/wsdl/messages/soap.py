@@ -542,7 +542,7 @@ class RpcMessage(SoapMessage):
         element.
 
         """
-        process_multiref(body_element)
+        process_multiref(body_element, huge_tree=self.wsdl.settings.xml_huge_tree)
 
         response_element = list(body_element)[0]
         if self.body:
