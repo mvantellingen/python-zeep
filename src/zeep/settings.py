@@ -44,7 +44,9 @@ class Settings:
     :param xml_huge_tree: disable lxml/libxml2 security restrictions and
                           support very deep trees and very long text content.
                           This also disables the limit on the expansion of
-                          multiref (``href="#id"``) elements in responses.
+                          multiref (``href="#id"``) elements in responses, and
+                          the limit on the size of types in a schema after
+                          expanding the groups.
 
     :param force_https: Force all connections to HTTPS if the WSDL is also
       loaded from an HTTPS endpoint. (default: true)
