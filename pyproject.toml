@@ -1,6 +1,6 @@
 [project]
 name = "zeep"
-version = "5.0.0"
+version = "5.0.1"
 description = "A Python SOAP client"
 readme = "README.md"
 license = { text = "MIT" }
