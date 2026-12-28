@@ -263,6 +263,19 @@ class TestTime:
 
 
 class TestDate:
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (datetime.date.min, "0001-01-01"),
+            (datetime.datetime(999, 12, 31, 23, 59), "0999-12-31"),
+        ],
+    )
+    def test_xmlvalue_pads_year(self, value, expected):
+        instance = builtins.Date()
+        text = instance.xmlvalue(value)
+        assert text == expected
+        assert instance.pythonvalue(text) == datetime.date.fromisoformat(expected)
+
     def test_xmlvalue(self):
         instance = builtins.Date()
         value = datetime.datetime(2016, 3, 4)
