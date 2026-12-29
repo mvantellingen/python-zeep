@@ -7,10 +7,10 @@ zeep.wsdl.messages.mime
 from urllib.parse import urlencode
 
 from lxml import etree
-from lxml.etree import fromstring
 
 from zeep import ns, xsd
 from zeep.helpers import serialize_object
+from zeep.loader import parse_xml
 from zeep.wsdl.messages.base import ConcreteMessage, SerializedMessage
 from zeep.wsdl.utils import etree_to_string
 
@@ -72,8 +72,11 @@ class MimeMessage(ConcreteMessage):
                 self.operation.name, xsd.ComplexType(xsd.Sequence(children))
             )
 
+    def _parse_xml(self, content):
+        return parse_xml(content, self.wsdl.transport, settings=self.wsdl.settings)
+
     def _deserialize_xml(self, data):
-        node = fromstring(data)
+        node = self._parse_xml(data)
         if self._part.element is not None:
             return self._part.element.parse(node, self.wsdl.types)
         return self._part.type.parse_xmlelement(node, self.wsdl.types)

@@ -22,6 +22,7 @@ from zeep.xsd.elements import (
     Sequence,
 )
 from zeep.xsd.elements.indicators import OrderIndicator
+from zeep.xsd.signature import signature_scope
 from zeep.xsd.types.any import AnyType
 from zeep.xsd.types.simple import AnySimpleType
 from zeep.xsd.utils import NamePrefixGenerator
@@ -437,6 +438,11 @@ class ComplexType(AnyType):
                     for item in reversed(base_element):
                         element.insert(0, item)
                 elif isinstance(element, Group):
+                    # The child is shared with the other references to the group
+                    child = element.child.resolve()
+                    element.child = child.clone(
+                        None, min_occurs=child.min_occurs, max_occurs=child.max_occurs
+                    )
                     for item in reversed(base_element):
                         element.child.insert(0, item)
 
@@ -494,6 +500,7 @@ class ComplexType(AnyType):
         )
         return new.resolve()
 
+    @signature_scope
     def signature(self, schema=None, standalone=True):
         parts = []
         for name, element in self.elements_nested:

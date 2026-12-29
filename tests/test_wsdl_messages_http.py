@@ -3,6 +3,8 @@ from io import StringIO
 import pytest
 
 from tests.utils import assert_nodes_equal, load_xml
+from zeep.exceptions import DTDForbidden, EntitiesForbidden
+from zeep.settings import Settings
 from zeep.wsdl import wsdl
 
 
@@ -418,6 +420,72 @@ def test_mime_xml_deserialize():
     serialized = operation.output.deserialize(node)
     assert serialized.item_1 == "foo"
     assert serialized.item_2 == "bar"
+
+
+@pytest.mark.parametrize(
+    "output", ['<mime:mimeXml part="Body"/>', '<mime:content type="text/xml"/>']
+)
+@pytest.mark.parametrize(
+    "settings, exception",
+    [
+        (Settings(), EntitiesForbidden),
+        (Settings(forbid_dtd=True), DTDForbidden),
+        (Settings(forbid_entities=False), None),
+    ],
+)
+def test_mime_deserialize_external_entity(tmp_path, output, settings, exception):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+
+    part = 'element="tns:value"' if "mimeXml" in output else 'type="xsd:string"'
+    root = wsdl.Document(
+        StringIO(
+            f"""
+            <definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+                         xmlns:tns="http://tests.python-zeep.org/tns"
+                         xmlns:http="http://schemas.xmlsoap.org/wsdl/http/"
+                         xmlns:mime="http://schemas.xmlsoap.org/wsdl/mime/"
+                         xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                         targetNamespace="http://tests.python-zeep.org/tns">
+              <types>
+                <xsd:schema targetNamespace="http://tests.python-zeep.org/tns">
+                  <xsd:element name="value" type="xsd:string"/>
+                </xsd:schema>
+              </types>
+              <message name="Input"/>
+              <message name="Output"><part name="Body" {part}/></message>
+              <portType name="TestPortType">
+                <operation name="TestOperation">
+                  <input message="tns:Input"/>
+                  <output message="tns:Output"/>
+                </operation>
+              </portType>
+              <binding name="TestBinding" type="tns:TestPortType">
+                <http:binding verb="GET"/>
+                <operation name="TestOperation">
+                  <http:operation location="test-operation"/>
+                  <input><http:urlEncoded/></input>
+                  <output>{output}</output>
+                </operation>
+              </binding>
+            </definitions>
+            """
+        ),
+        None,
+        settings=settings,
+    )
+    binding = root.bindings["{http://tests.python-zeep.org/tns}TestBinding"]
+    operation = binding.get("TestOperation")
+    response = f"""
+        <!DOCTYPE x [<!ENTITY xxe SYSTEM "{secret.as_uri()}">]>
+        <tns:value xmlns:tns="http://tests.python-zeep.org/tns">&xxe;</tns:value>
+    """.strip().encode()
+
+    if exception:
+        with pytest.raises(exception):
+            operation.process_reply(response)
+    else:
+        assert "secret" not in str(operation.process_reply(response))
 
 
 @pytest.mark.parametrize(

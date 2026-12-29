@@ -1,6 +1,6 @@
 [project]
 name = "zeep"
-version = "5.0.0"
+version = "5.0.1"
 description = "A Python SOAP client"
 readme = "README.md"
 license = { text = "MIT" }
@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
     "attrs>=17.2.0",
     "isodate>=0.5.4",
-    "lxml>=4.6.0",
+    "lxml>=5.0.0",
     "platformdirs>=1.4.0",
     "requests>=2.7.0",
     "requests-toolbelt>=0.7.1",

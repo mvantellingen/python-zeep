@@ -1,3 +1,81 @@
+5.0.1 (2026-12-28)
+------------------
+ - Limit the expansion of SOAP multiref (``href="#id"``) elements in responses
+   of RPC style operations. A small response from a malicious server could
+   expand into a huge tree and exhaust the memory of the client. Circular
+   references, too deeply nested references and responses which expand to too
+   much data now raise ``zeep.exceptions.XMLParseError``. Use the
+   ``xml_huge_tree`` setting to disable the size limit. Reported by Inanna
+   Malick.
+ - Fix quadratic processing time of responses with many multiref elements.
+ - Prevent remote WSDL and XSD documents from reading local files. Documents
+   loaded via http(s) can no longer reference non-http(s) locations via
+   ``xsd:import``, ``xsd:include`` or ``wsdl:import``, this now raises
+   ``zeep.exceptions.ExternalReferenceForbidden`` regardless of the
+   ``forbid_external`` setting. HTTP redirects to ``file://`` urls are no longer
+   followed, both when loading documents and when calling operations.
+ - Apply the settings of the client to schemas which are part of a response
+   (``xs:schema`` elements). The ``forbid_external`` setting was ignored for
+   these, and they were able to reference local files.
+ - The ``forbid_external`` setting now also restricts local files: a local WSDL
+   or XSD document can only reference files in its own directory or
+   subdirectories, and a document loaded from a file object can't reference
+   local files. Imports like ``../xsd/types.xsd`` which leave the directory of
+   the entry-point document now raise ``ExternalReferenceForbidden`` when this
+   setting is enabled (it is disabled by default).
+ - ``Transport`` no longer mounts a ``file://`` adapter on the (user supplied)
+   ``requests`` session. Loading ``file://`` urls via ``Transport.load()`` still
+   works.
+ - Isolate the overrides set via the ``client.settings(...)`` context manager
+   between async tasks. These were shared by all tasks in the same thread, so
+   for example an ``Authorization`` header set via ``extra_http_headers`` could
+   be sent with the requests of other tasks which use the same ``AsyncClient``.
+   Overrides now only apply to the current task and to tasks which are started
+   within the context. Reported by Jobzakung.
+ - Always restore the previous values when a ``client.settings(...)`` context
+   exits. Nested contexts with the same value raised an ``AttributeError``, and
+   attributes which were set after the context were ignored (#1524). Reported
+   by M-Colley.
+ - Use the same XML parser settings for responses of HTTP GET/POST bindings as
+   for SOAP responses. With lxml < 5.0 external entities were resolved, so a
+   malicious server was able to include local files in the parsed response. The
+   ``forbid_dtd`` and ``forbid_entities`` settings are now also applied, and
+   invalid XML raises ``zeep.exceptions.XMLSyntaxError``. Reported by
+   arpitjain099.
+ - Fix two cases where unsigned content passed WS-Security signature
+   verification. An unsigned SOAP 1.1 ``Body`` could be added to a signed SOAP
+   1.2 message (or the other way round), after which the client raised a
+   ``Fault`` with the contents of the unsigned Body. And signature references
+   which are not a plain id, like ``#xpointer(...)``, could be resolved to
+   another element than the one which was checked. Verification now requires
+   exactly one ``Body``, counting both SOAP namespaces, and only accepts
+   ``#id`` references where the id consists of letters, digits, ``_``, ``.``,
+   ``:`` and ``-``. Other messages raise
+   ``zeep.exceptions.SignatureVerificationFailed``. Reported by juckchang.
+ - Signature references with transforms other than canonicalization and
+   enveloped-signature (e.g. XPath) no longer count as signing the ``Body`` or
+   the ``required_signed`` elements, since these transforms can leave parts of
+   the element out of the signature.
+ - Limit the size of types in XSD schemas after expanding ``xsd:group`` and
+   ``xsd:attributeGroup`` references. A small WSDL or XSD with groups which
+   repeatedly reference other groups multiple times could block the client for
+   minutes and exhaust its memory. Types and groups which expand to more than
+   50.000 items now raise ``zeep.exceptions.XMLParseError`` when the schema is
+   loaded. Use the ``xml_huge_tree`` setting to disable this limit. Reported by
+   Nikhil Agrawal, Mettle Labs.
+ - Raise ``zeep.exceptions.XMLParseError`` when loading a schema with circular
+   ``xsd:group`` or ``xsd:attributeGroup`` references, which are not allowed by
+   the XSD specification. Circular ``xsd:group`` references previously resulted
+   in a ``RecursionError`` on first use. Reported by Nikhil Agrawal, Mettle Labs.
+ - Limit the size of the signatures which are shown in error messages and by
+   ``python -mzeep``. The size was exponential for groups with nested anonymous
+   types, and recursive anonymous types raised a ``RecursionError``. The types
+   which are left out are shown as ``...``.
+ - Fix ``xsd:extension`` with a direct ``xsd:group`` reference. The elements of
+   the base type were also added to all other uses of the group, and loading the
+   schema failed with a ``RecursionError`` if the base type used the same group.
+ - Require lxml 5.0 or newer.
+
 5.0.0 (2026-12-11)
 ------------------
 Security
