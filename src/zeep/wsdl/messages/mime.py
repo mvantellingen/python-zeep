@@ -50,6 +50,7 @@ class MimeMessage(ConcreteMessage):
                     % self.part_name
                 )
 
+            self._part = message
             if message.element:
                 self.body = message.element
             else:
@@ -58,6 +59,8 @@ class MimeMessage(ConcreteMessage):
                     self.operation.name, xsd.ComplexType(xsd.Sequence([elm]))
                 )
         else:
+            # Preserve the first-part fallback for replies without a part name.
+            self._part = next(iter(self.abstract.parts.values()), None)
             children = []
             for name, message in self.abstract.parts.items():
                 if message.element:
@@ -71,6 +74,12 @@ class MimeMessage(ConcreteMessage):
 
     def _parse_xml(self, content):
         return parse_xml(content, self.wsdl.transport, settings=self.wsdl.settings)
+
+    def _deserialize_xml(self, data):
+        node = self._parse_xml(data)
+        if self._part.element is not None:
+            return self._part.element.parse(node, self.wsdl.types)
+        return self._part.type.parse_xmlelement(node, self.wsdl.types)
 
 
 class MimeContent(MimeMessage):
@@ -119,9 +128,7 @@ class MimeContent(MimeMessage):
         )
 
     def deserialize(self, node):
-        node = self._parse_xml(node)
-        part = list(self.abstract.parts.values())[0]
-        return part.type.parse_xmlelement(node)
+        return self._deserialize_xml(node)
 
     @classmethod
     def parse(cls, definitions, xmlelement, operation):
@@ -161,9 +168,7 @@ class MimeXML(MimeMessage):
         raise NotImplementedError()
 
     def deserialize(self, node):
-        node = self._parse_xml(node)
-        part = next(iter(self.abstract.parts.values()), None)
-        return part.element.parse(node, self.wsdl.types)
+        return self._deserialize_xml(node)
 
     @classmethod
     def parse(cls, definitions, xmlelement, operation):
